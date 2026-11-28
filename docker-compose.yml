@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: atmosmap_postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-atmosmap}
+      POSTGRES_USER: ${POSTGRES_USER:-atmosmap_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-atmosmap_dev_2026}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-atmosmap_user} -d ${POSTGRES_DB:-atmosmap}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Descomentar cuando exista backend/Dockerfile y backend/requirements.txt
+  # backend:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   container_name: atmosmap_api
+  #   restart: unless-stopped
+  #   env_file:
+  #     - .env
+  #   ports:
+  #     - "127.0.0.1:8000:8000"
+  #   volumes:
+  #     - backend_uploads:/app/uploads
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+
+volumes:
+  postgres_data:
+  # backend_uploads:
