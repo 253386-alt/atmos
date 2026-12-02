@@ -1,0 +1,33 @@
+# Framework Web
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+python-multipart>=0.0.12
+
+# ORM y Base de Datos Geoespacial
+sqlalchemy[asyncio]>=2.0.35,<3.0.0
+asyncpg>=0.29.0
+geoalchemy2>=0.15.2
+shapely>=2.0.6
+
+# Validacion y Seguridad
+pydantic[email]>=2.9.0,<3.0.0
+pydantic-settings>=2.5.0,<3.0.0
+pyjwt>=2.9.0
+bcrypt==4.0.1
+
+# Procesamiento de Archivos e Imagenes DEM
+pandas>=2.2.3
+openpyxl>=3.1.5
+pillow>=10.4.0
+
+# Matematicas, Geoespacial e Interpolacion (Modulo B - Nafate)
+numpy>=1.26.4,<3.0.0
+scipy>=1.14.1
+pykrige>=1.7.2
+rasterio>=1.4.1
+geojson>=3.1.0
+
+# Pruebas
+pytest>=8.3.3
+pytest-asyncio>=0.24.0
+httpx>=0.27.2

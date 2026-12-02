@@ -104,7 +104,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 `seed.sql` es **idempotente** (`ON CONFLICT DO NOTHING`) e inserta:
 1. Los 4 roles base: `administrador`, `tecnico_ambiental`, `analista_ambiental`, `usuario_consulta`.
 2. Usuario administrador inicial:
-   - Email: `admin@atmosmap.local`
+   - Email: `admin@atmosmap.org`
    - Contraseña inicial de desarrollo: `AdminAtmos2026!` (cambiar tras el primer despliegue en AWS).
 3. Umbrales iniciales de referencia para los **6 contaminantes** (`PM2.5`, `PM10`, `NO2`, `SO2`, `CO`, `O3`).
 
