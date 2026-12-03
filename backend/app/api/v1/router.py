@@ -1,3 +1,5 @@
+"""Router modular v1 de AtmosMap."""
+
 from fastapi import APIRouter
 
 api_router = APIRouter()
