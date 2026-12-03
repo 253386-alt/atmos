@@ -11,12 +11,12 @@ api_router = APIRouter()
 # api_router.include_router(umbrales.router, prefix="/umbrales", tags=["umbrales"])
 
 # Routers de Nafate (Módulo B)
-from app.api.v1.endpoints import geografia, dem, interpolacion
+from app.api.v1.endpoints import geografia, dem, interpolacion, analitica
 api_router.include_router(geografia.router, prefix="/zonas", tags=["zonas"])
 api_router.include_router(geografia.router, prefix="/puntos-geograficos", tags=["puntos-geograficos"])
 api_router.include_router(dem.router, prefix="/dem", tags=["dem"])
 api_router.include_router(interpolacion.router, prefix="/mapas", tags=["mapas"])
-# api_router.include_router(analitica.router, prefix="/analitica", tags=["analitica"])
+api_router.include_router(analitica.router, prefix="/analitica", tags=["analitica"])
 
 @api_router.get("/health", tags=["health"])
 async def router_health():
