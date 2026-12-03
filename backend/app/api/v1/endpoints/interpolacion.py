@@ -5,14 +5,14 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.schemas.interpolacion import (
     InterpolacionRequest,
-    ResultadoInterpolacion,
+    InterpolacionResponse,
     MetodoInterpolacion,
 )
 from app.services.interpolacion_service import ejecutar_interpolacion
 
 router = APIRouter()
 
-@router.post("/interpolar", response_model=ResultadoInterpolacion, tags=["mapas"])
+@router.post("/interpolar", response_model=InterpolacionResponse, tags=["mapas"])
 async def interpolar_mapa(
     request: InterpolacionRequest,
     db: AsyncSession = Depends(get_db),

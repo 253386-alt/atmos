@@ -298,7 +298,7 @@ async def importar_puntos_geograficos(
     except Exception as e:
         await db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_409_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail=f"Error al guardar en base de datos: {str(e)}"
         )
 

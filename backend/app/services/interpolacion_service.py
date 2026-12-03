@@ -2,17 +2,17 @@ import math
 from typing import List, Tuple, Optional, Dict, Any
 
 import numpy as np
+from fastapi import HTTPException, status
 from scipy.spatial import cKDTree
 from shapely.geometry import Point, Polygon
 
 from app.core.config import settings
 from app.schemas.interpolacion import (
     MetodoInterpolacion,
-    NivelAlerta,
     MedicionReal,
-    PuntoInterpolado,
-    ResultadoInterpolacion,
-    ClasificacionUmbral,
+    SuperficieInterpolada,
+    InterpolacionResponse,
+    NivelUmbrales,
 )
 
 
@@ -24,18 +24,15 @@ UMBRALES_CONFIG = {
 }
 
 
-def clasificar_valor(valor: float, umbrales: Optional[Dict[str, Any]] = None) -> ClasificacionUmbral:
+def clasificar_valor(valor: float, umbrales: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
     """Clasifica un valor de concentracion contra los umbrales configurados."""
     if umbrales is None:
         umbrales = UMBRALES_CONFIG
     for nivel in ("BUENO", "MODERADO", "ALTO", "CRITICO"):
         config = umbrales[nivel]
         if valor <= config["maximo"]:
-            return ClasificacionUmbral(
-                nivel=nivel,
-                color_hex=config["color"],
-            )
-    return ClasificacionUmbral(nivel="CRITICO", color_hex="#FF0000")
+            return {"nivel_alerta": nivel, "color_hex": config["color"]}
+    return {"nivel_alerta": "CRITICO", "color_hex": "#FF0000"}
 
 
 def validar_minimo_estaciones(estaciones: List[Dict[str, Any]]) -> None:
@@ -48,7 +45,6 @@ def validar_minimo_estaciones(estaciones: List[Dict[str, Any]]) -> None:
                 f"Se encontraron {len(estaciones)}."
             )
         )
-from fastapi import HTTPException, status
 
 
 def idw_interpolar(
@@ -216,8 +212,8 @@ def ejecutar_interpolacion(
             valor=float(e["valor"]),
             unidad=e.get("unidad", "ug/m3"),
             tipo_dato="medido",
-            nivel_alerta=clasificacion.nivel,
-            color_hex=clasificacion.color_hex,
+            nivel_alerta=clasificacion["nivel_alerta"],
+            color_hex=clasificacion["color_hex"],
             fecha_hora=e.get("fecha_hora"),
         ))
 
@@ -234,26 +230,26 @@ def ejecutar_interpolacion(
         )
 
     # Superficie interpolada (estimados)
-    superficie_interpolada: List[PuntoInterpolado] = []
+    superficie_interpolada: List[SuperficieInterpolada] = []
     for i, (lon, lat) in enumerate(puntos_rejilla):
         valor = valores_estimados[i]
         varianza = varianzas[i] if varianzas else None
         if valor is None:
             continue
         clasificacion = clasificar_valor(valor, umbrales)
-        superficie_interpolada.append(PuntoInterpolado(
+        superficie_interpolada.append(SuperficieInterpolada(
             latitud=lat,
             longitud=lon,
             valor=valor,
             unidad=estaciones[0].get("unidad", "ug/m3"),
             tipo_dato="estimado",
             metodo=metodo,
-            nivel_alerta=clasificacion.nivel,
-            color_hex=clasificacion.color_hex,
+            nivel_alerta=clasificacion["nivel_alerta"],
+            color_hex=clasificacion["color_hex"],
             varianza=varianza,
         ))
 
-    return ResultadoInterpolacion(
+    return InterpolacionResponse(
         contaminante=contaminante,
         metodo=metodo,
         resolucion_malla=resolucion_malla,

@@ -6,7 +6,6 @@ from typing import Optional, Tuple
 import numpy as np
 import rasterio
 from rasterio.warp import reproject, Resampling
-from rasterio.transform import from_bounds
 from PIL import Image
 
 from app.core.config import settings
@@ -99,7 +98,6 @@ def generar_textura_y_hillshade(ruta_tif: str, ruta_png: str) -> None:
 
     # Hillshade simple con numpy.gradient
     dx, dy = np.gradient(data_filled)
-    azimut = np.deg2rad(315)
     altitud = np.deg2rad(45)
     sombra = np.sin(altitud) * np.sin(np.arctan2(dy, dx)) + np.cos(altitud) * np.cos(np.arctan2(dy, dx))
     sombra = np.clip((sombra + 1) / 2, 0, 1)

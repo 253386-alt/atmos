@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, insert, delete
 from fastapi.responses import FileResponse
 import shutil
+import uuid
 from pathlib import Path
 from app.core.config import settings
 
@@ -48,7 +49,7 @@ async def subir_archivo_dem(file: UploadFile = File(...), db: AsyncSession = Dep
         )
 
     contenido = await file.read()
-    dem_id_temp = str(__import__("uuid").uuid4())
+    dem_id_temp = str(uuid.uuid4())
     ruta_temporal = UPLOAD_DIR / f"temp_{dem_id_temp}_{filename}"
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 

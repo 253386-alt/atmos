@@ -271,7 +271,7 @@ async def obtener_correlacion_meteo(
         mm.direccion_cardinal
     FROM mediciones mc
     JOIN estaciones e ON e.id = mc.estacion_id
-    LEFT JOIN mediciones_mm mm ON mm.estacion_id = mc.estacion_id
+    LEFT JOIN mediciones_meteorologicas mm ON mm.estacion_id = mc.estacion_id
         AND mm.fecha_hora = mc.fecha_hora
     WHERE {filtros} AND e.activo = true
     ORDER BY mc.fecha_hora DESC
