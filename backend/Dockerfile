@@ -4,21 +4,23 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
+WORKDIR /app
+
 # Dependencias del sistema para PostgreSQL (asyncpg/psycopg), GDAL/Rasterio y compilacion
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
     libgdal-dev \
     gdal-bin \
+    libgeos-dev \
+    libproj-dev \
+    gcc \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
-
 COPY requirements.txt .
-RUN pip install --upgrade pip && pip install -r requirements.txt
+RUN pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt
 
-COPY app ./app
-COPY tests ./tests
+COPY . .
 
 RUN mkdir -p /app/uploads/dem
 

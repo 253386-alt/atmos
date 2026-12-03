@@ -2,11 +2,8 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
-from app.api.v1.router import api_v1_router
-from app.core.config import get_settings
-
-settings = get_settings()
+from app.core.config import settings
+from app.api.v1.router import api_router
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -22,4 +19,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(api_v1_router, prefix=settings.API_V1_PREFIX)
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+
+@app.get("/health", tags=["health"])
+async def health():
+    return {"status": "ok", "service": "atmosmap-api"}
+
+
+@app.get("/api/v1/health", tags=["health"])
+async def health_v1():
+    return {"status": "ok", "service": "atmosmap-api", "version": "1.0.0"}

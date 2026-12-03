@@ -1,17 +1,13 @@
 """Configuración del motor asíncrono SQLAlchemy 2.0 y sesiones de base de datos."""
 
-from collections.abc import AsyncGenerator
-
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
-
-from app.core.config import get_settings
-
-settings = get_settings()
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from sqlalchemy.orm import declarative_base
+from app.core.config import settings
 
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=False,
+    future=True,
     pool_pre_ping=True,
     pool_size=10,
     max_overflow=20,
@@ -24,12 +20,9 @@ AsyncSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
-
-class Base(DeclarativeBase):
-    """Clase base declarativa para todos los modelos ORM."""
+Base = declarative_base()
 
 
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Dependencia FastAPI que provee una sesión AsyncSession por petición."""
+async def get_db():
     async with AsyncSessionLocal() as session:
         yield session
