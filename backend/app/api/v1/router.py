@@ -10,10 +10,10 @@ api_router = APIRouter()
 # api_router.include_router(mediciones.router, prefix="/mediciones", tags=["mediciones"])
 # api_router.include_router(umbrales.router, prefix="/umbrales", tags=["umbrales"])
 
-# Routers de Nafate (Módulo B) — se importan una vez existan en feat/nafate-esqueleto-backend
-# from app.api.v1.endpoints import geografia, dem, interpolacion, analitica
-# api_router.include_router(geografia.router, prefix="/zonas", tags=["zonas"])
-# api_router.include_router(geografia.router, prefix="/puntos-geograficos", tags=["puntos-geograficos"])
+# Routers de Nafate (Módulo B)
+from app.api.v1.endpoints import geografia
+api_router.include_router(geografia.router, prefix="/zonas", tags=["zonas"])
+api_router.include_router(geografia.router, prefix="/puntos-geograficos", tags=["puntos-geograficos"])
 # api_router.include_router(dem.router, prefix="/dem", tags=["dem"])
 # api_router.include_router(interpolacion.router, prefix="/mapas", tags=["mapas"])
 # api_router.include_router(analitica.router, prefix="/analitica", tags=["analitica"])
