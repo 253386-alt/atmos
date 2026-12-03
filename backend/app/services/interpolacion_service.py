@@ -1,260 +1,336 @@
-import math
-from typing import List, Tuple, Optional, Dict, Any
+"""Servicio de interpolación espacial IDW y Kriging Ordinario con NumPy float64 (RF-06)."""
 
-import numpy as np
+from datetime import datetime, timedelta
+from decimal import Decimal
+import json
+from typing import Any, Optional
+from uuid import UUID
+
 from fastapi import HTTPException, status
+import numpy as np
 from scipy.spatial import cKDTree
-from shapely.geometry import Point, Polygon
+from shapely.geometry import Point, shape
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
+from app.models.estacion import Estacion
+from app.models.geografia import ZonaEstudio
+from app.models.medicion import MedicionContaminante
+from app.models.umbral import UmbralConfiguracion
 from app.schemas.interpolacion import (
-    MetodoInterpolacion,
-    MedicionReal,
-    SuperficieInterpolada,
+    InterpolacionRequest,
     InterpolacionResponse,
+    MedicionReal,
     NivelUmbrales,
+    SuperficieInterpolada,
 )
+from app.services.ingesta_service import normalizar_concentracion
 
 
-UMBRALES_CONFIG = {
-    "BUENO": {"color": "#00E400", "maximo": 12.0},
-    "MODERADO": {"color": "#FFFF00", "maximo": 35.4},
-    "ALTO": {"color": "#FF7E00", "maximo": 55.4},
-    "CRITICO": {"color": "#FF0000", "maximo": float("inf")},
-}
-
-
-def clasificar_valor(valor: float, umbrales: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
-    """Clasifica un valor de concentracion contra los umbrales configurados."""
-    if umbrales is None:
-        umbrales = UMBRALES_CONFIG
-    for nivel in ("BUENO", "MODERADO", "ALTO", "CRITICO"):
-        config = umbrales[nivel]
-        if valor <= config["maximo"]:
-            return {"nivel_alerta": nivel, "color_hex": config["color"]}
-    return {"nivel_alerta": "CRITICO", "color_hex": "#FF0000"}
-
-
-def validar_minimo_estaciones(estaciones: List[Dict[str, Any]]) -> None:
-    """Valida que haya al menos 3 estaciones para interpolar."""
-    if len(estaciones) < 3:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=(
-                f"Se requieren al menos 3 estaciones activas para interpolar. "
-                f"Se encontraron {len(estaciones)}."
-            )
-        )
+def clasificar_contra_umbral(valor: float, umbral: UmbralConfiguracion) -> tuple[str, str]:
+    """Clasifica una concentración contra los umbrales de la tabla umbrales_configuracion."""
+    if valor < float(umbral.nivel_moderado):
+        return "BUENO", "#00E400"
+    if valor < float(umbral.nivel_alto):
+        return "MODERADO", "#FFFF00"
+    if valor < float(umbral.nivel_critico):
+        return "ALTO", "#FF7E00"
+    return "CRITICO", "#FF0000"
 
 
 def idw_interpolar(
-    estaciones: List[Dict[str, Any]],
-    puntos_rejilla: List[Tuple[float, float]],
+    coords_est: np.ndarray,
+    valores: np.ndarray,
+    elevaciones: np.ndarray,
+    puntos_rejilla: np.ndarray,
     potencia: float = 2.0,
-) -> List[Optional[float]]:
-    """Interpolacion IDW (Distancia Ponderada Inversa) usando cKDTree."""
-    coords = np.array([(e["longitud"], e["latitud"]) for e in estaciones], dtype=np.float64)
-    valores = np.array([e["valor"] for e in estaciones], dtype=np.float64)
-    tree = cKDTree(coords)
+) -> tuple[np.ndarray, np.ndarray]:
+    """Calcula IDW para concentraciones y elevación aproximada usando cKDTree."""
+    tree = cKDTree(coords_est)
+    k = min(len(coords_est), 8)
+    distancias, indices = tree.query(puntos_rejilla, k=k)
+    if k == 1:
+        distancias = distancias[:, np.newaxis]
+        indices = indices[:, np.newaxis]
 
-    resultados: List[Optional[float]] = []
-    for lon, lat in puntos_rejilla:
-        punto = np.array([lon, lat], dtype=np.float64)
-        distancias, indices = tree.query(punto, k=min(len(estaciones), 8))
-        distancias = np.atleast_1d(distancias).astype(np.float64)
-        indices = np.atleast_1d(indices).astype(int)
+    distancias = np.asarray(distancias, dtype=np.float64)
+    n_pts = puntos_rejilla.shape[0]
+    valores_est = np.empty(n_pts, dtype=np.float64)
+    elev_est = np.empty(n_pts, dtype=np.float64)
 
-        if np.any(distancias == 0):
-            idx_cero = int(indices[np.argmin(distancias)])
-            resultados.append(float(valores[idx_cero]))
-            continue
+    for i in range(n_pts):
+        d = distancias[i]
+        idx = indices[i]
+        if np.any(d == 0.0):
+            pos_cero = int(idx[np.argmin(d)])
+            valores_est[i] = float(valores[pos_cero])
+            elev_est[i] = float(elevaciones[pos_cero])
+        else:
+            pesos = 1.0 / np.power(d, potencia)
+            suma_pesos = np.sum(pesos)
+            valores_est[i] = float(np.sum(pesos * valores[idx]) / suma_pesos)
+            elev_est[i] = float(np.sum(pesos * elevaciones[idx]) / suma_pesos)
 
-        pesos = 1.0 / (distancias ** potencia)
-        valor_estimado = float(np.sum(pesos * valores[indices]) / np.sum(pesos))
-        resultados.append(valor_estimado)
-
-    return resultados
+    return valores_est, elev_est
 
 
 def kriging_interpolar(
-    estaciones: List[Dict[str, Any]],
-    puntos_rejilla: List[Tuple[float, float]],
-    modelo_variograma: str = "linear",
-) -> Tuple[List[Optional[float]], List[Optional[float]]]:
-    """Interpolacion Kriging Ordinario usando pykrige. Retorna valores y varianzas."""
-    try:
-        from pykrige.ok import OrdinaryKriging
-    except ImportError:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="pykrige no esta instalado. Kriging no disponible."
+    coords_est: np.ndarray,
+    valores: np.ndarray,
+    puntos_rejilla: np.ndarray,
+    modelo_variograma: str = "spherical",
+) -> tuple[np.ndarray, np.ndarray]:
+    """Ejecuta Kriging Ordinario con PyKrige en coordenadas geográficas."""
+    from pykrige.ok import OrdinaryKriging
+
+    # Si todas las estaciones tienen exactamente el mismo valor, varianza es 0 y valor es constante
+    if np.allclose(valores, valores[0]):
+        n_pts = puntos_rejilla.shape[0]
+        return np.full(n_pts, float(valores[0]), dtype=np.float64), np.zeros(
+            n_pts, dtype=np.float64
         )
 
-    coords = np.array([(e["longitud"], e["latitud"]) for e in estaciones], dtype=np.float64)
-    valores = np.array([e["valor"] for e in estaciones], dtype=np.float64)
-
     ok = OrdinaryKriging(
-        coords[:, 0],
-        coords[:, 1],
+        coords_est[:, 0],
+        coords_est[:, 1],
         valores,
         variogram_model=modelo_variograma,
         coordinates_type="geographic",
         verbose=False,
         enable_plotting=False,
     )
-
-    valores_est: List[Optional[float]] = []
-    varianzas: List[Optional[float]] = []
-
-    for lon, lat in puntos_rejilla:
-        try:
-            z, ss = ok.execute("points", np.array([lon]), np.array([lat]))
-            valores_est.append(float(z[0][0]))
-            varianzas.append(float(ss[0][0]))
-        except Exception:
-            valores_est.append(None)
-            varianzas.append(None)
-
-    return valores_est, varianzas
+    z_est, ss_est = ok.execute(
+        "points",
+        puntos_rejilla[:, 0].astype(np.float64),
+        puntos_rejilla[:, 1].astype(np.float64),
+    )
+    return np.asarray(z_est, dtype=np.float64), np.asarray(ss_est, dtype=np.float64)
 
 
-def generar_rejilla_dentro_poligono(
-    poligono_coords: List[Tuple[float, float]],
-    resolucion_malla: float,
-    margen_grados: float = 0.05,
-) -> List[Tuple[float, float]]:
-    """Genera puntos de rejilla dentro de un poligono (zona de estudio)."""
-    poligono = Polygon(poligono_coords)
-    minx, miny, maxx, maxy = poligono.bounds
-    minx -= margen_grados
-    miny -= margen_grados
-    maxx += margen_grados
-    maxy += margen_grados
-
-    puntos: List[Tuple[float, float]] = []
-    lon = minx
-    while lon <= maxx:
-        lat = miny
-        while lat <= maxy:
-            punto = Point(lon, lat)
-            if poligono.contains(punto):
-                puntos.append((round(lon, 6), round(lat, 6)))
-            lat += resolucion_malla
-        lon += resolucion_malla
-
-    return puntos
-
-
-def generar_rejilla_bbox(
-    estaciones: List[Dict[str, Any]],
-    resolucion_malla: float,
-    margen_porcentaje: float = 0.10,
-) -> List[Tuple[float, float]]:
-    """Genera rejilla dentro del bbox de las estaciones con margen del 10%."""
-    lons = [e["longitud"] for e in estaciones]
-    lats = [e["latitud"] for e in estaciones]
-    min_lon, max_lon = min(lons), max(lons)
-    min_lat, max_lat = min(lats), max(lats)
-
-    rango_lon = max_lon - min_lon
-    rango_lat = max_lat - min_lat
-    min_lon -= rango_lon * margen_porcentaje
-    max_lon += rango_lon * margen_porcentaje
-    min_lat -= rango_lat * margen_porcentaje
-    max_lat += rango_lat * margen_porcentaje
-
-    puntos: List[Tuple[float, float]] = []
-    lon = min_lon
-    while lon <= max_lon:
-        lat = min_lat
-        while lat <= max_lat:
-            puntos.append((round(lon, 6), round(lat, 6)))
-            lat += resolucion_malla
-        lon += resolucion_malla
-
-    return puntos
-
-
-def ejecutar_interpolacion(
-    estaciones: List[Dict[str, Any]],
-    contaminante: str,
-    metodo: MetodoInterpolacion,
-    resolucion_malla: float,
-    potencia_idw: Optional[float] = 2.0,
-    modelo_variograma: Optional[str] = "linear",
-    poligono_zona: Optional[List[Tuple[float, float]]] = None,
-    umbrales: Optional[Dict[str, Any]] = None,
-) -> ResultadoInterpolacion:
-    """Ejecuta interpolacion espacial completa: valida, interpila y clasifica."""
-    validar_minimo_estaciones(estaciones)
-
-    # Generar rejilla
-    if poligono_zona:
-        puntos_rejilla = generar_rejilla_dentro_poligono(poligono_zona, resolucion_malla)
+def _generar_rejilla(
+    coords_est: np.ndarray,
+    resolucion_malla: int,
+    poligono_geojson: Optional[dict] = None,
+) -> tuple[np.ndarray, list[float], float]:
+    """Genera coordenadas (lon, lat) de la rejilla regular y su cell_size_deg."""
+    if poligono_geojson is not None:
+        poligono = shape(poligono_geojson)
+        min_lon, min_lat, max_lon, max_lat = poligono.bounds
     else:
-        puntos_rejilla = generar_rejilla_bbox(estaciones, resolucion_malla)
+        min_lon = float(np.min(coords_est[:, 0]))
+        max_lon = float(np.max(coords_est[:, 0]))
+        min_lat = float(np.min(coords_est[:, 1]))
+        max_lat = float(np.max(coords_est[:, 1]))
 
-    if not puntos_rejilla:
+        span_lon = max(max_lon - min_lon, 0.02)
+        span_lat = max(max_lat - min_lat, 0.02)
+        min_lon -= span_lon * 0.10
+        max_lon += span_lon * 0.10
+        min_lat -= span_lat * 0.10
+        max_lat += span_lat * 0.10
+        poligono = None
+
+    lons = np.linspace(min_lon, max_lon, resolucion_malla, dtype=np.float64)
+    lats = np.linspace(min_lat, max_lat, resolucion_malla, dtype=np.float64)
+    cell_size_deg = float(
+        max(
+            (max_lon - min_lon) / max(resolucion_malla - 1, 1),
+            (max_lat - min_lat) / max(resolucion_malla - 1, 1),
+        )
+    )
+
+    puntos: list[tuple[float, float]] = []
+    for lon in lons:
+        for lat in lats:
+            if poligono is None or poligono.contains(Point(float(lon), float(lat))):
+                puntos.append((round(float(lon), 6), round(float(lat), 6)))
+
+    if not puntos:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="No se pudo generar rejilla de interpolacion. Verifique la zona o las estaciones."
+            detail="No se pudieron generar puntos de rejilla dentro de la zona especificada.",
         )
 
-    # Mediciones reales (estaciones)
-    mediciones_reales: List[MedicionReal] = []
-    for e in estaciones:
-        clasificacion = clasificar_valor(e["valor"], umbrales)
-        mediciones_reales.append(MedicionReal(
-            estacion_id=e["id"],
-            nombre=e.get("nombre", ""),
-            latitud=e["latitud"],
-            longitud=e["longitud"],
-            valor=float(e["valor"]),
-            unidad=e.get("unidad", "ug/m3"),
-            tipo_dato="medido",
-            nivel_alerta=clasificacion["nivel_alerta"],
-            color_hex=clasificacion["color_hex"],
-            fecha_hora=e.get("fecha_hora"),
-        ))
+    return (
+        np.array(puntos, dtype=np.float64),
+        [round(min_lon, 6), round(min_lat, 6), round(max_lon, 6), round(max_lat, 6)],
+        round(cell_size_deg, 6),
+    )
 
-    # Interpolacion
-    if metodo == MetodoInterpolacion.IDW:
-        valores_estimados = idw_interpolar(estaciones, puntos_rejilla, potencia_idw or 2.0)
-        varianzas = [None] * len(puntos_rejilla)
-    elif metodo == MetodoInterpolacion.KRIGING:
-        valores_estimados, varianzas = kriging_interpolar(estaciones, puntos_rejilla, modelo_variograma or "linear")
-    else:
+
+async def ejecutar_interpolacion_desde_bd(
+    db: AsyncSession,
+    request: InterpolacionRequest,
+) -> InterpolacionResponse:
+    """Consulta mediciones reales en PostGIS e interpola la superficie con IDW o Kriging."""
+    umbral_res = await db.execute(
+        select(UmbralConfiguracion).where(
+            UmbralConfiguracion.contaminante == request.contaminante
+        )
+    )
+    umbral = umbral_res.scalar_one_or_none()
+    if umbral is None:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Metodo de interpolacion no soportado: {metodo}"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No existe configuración de umbral para '{request.contaminante}'.",
         )
 
-    # Superficie interpolada (estimados)
-    superficie_interpolada: List[SuperficieInterpolada] = []
-    for i, (lon, lat) in enumerate(puntos_rejilla):
-        valor = valores_estimados[i]
-        varianza = varianzas[i] if varianzas else None
-        if valor is None:
-            continue
-        clasificacion = clasificar_valor(valor, umbrales)
-        superficie_interpolada.append(SuperficieInterpolada(
-            latitud=lat,
-            longitud=lon,
-            valor=valor,
-            unidad=estaciones[0].get("unidad", "ug/m3"),
-            tipo_dato="estimado",
-            metodo=metodo,
-            nivel_alerta=clasificacion["nivel_alerta"],
-            color_hex=clasificacion["color_hex"],
-            varianza=varianza,
-        ))
+    ventana_inicio = request.fecha_hora - timedelta(minutes=request.tolerancia_minutos)
+    ventana_fin = request.fecha_hora + timedelta(minutes=request.tolerancia_minutos)
+
+    stmt = (
+        select(
+            Estacion.id,
+            Estacion.codigo,
+            Estacion.nombre,
+            Estacion.longitud,
+            Estacion.latitud,
+            Estacion.elevacion_msnm,
+            MedicionContaminante.valor,
+            MedicionContaminante.unidad,
+            MedicionContaminante.fecha_hora,
+        )
+        .join(MedicionContaminante, MedicionContaminante.estacion_id == Estacion.id)
+        .where(
+            Estacion.activa.is_(True),
+            MedicionContaminante.contaminante == request.contaminante,
+            MedicionContaminante.fecha_hora >= ventana_inicio,
+            MedicionContaminante.fecha_hora <= ventana_fin,
+        )
+    )
+    if request.zona_id is not None:
+        stmt = stmt.where(Estacion.zona_id == request.zona_id)
+
+    filas = (await db.execute(stmt)).all()
+
+    # Seleccionar la medición más cercana a request.fecha_hora por estación
+    por_estacion: dict[UUID, Any] = {}
+    for fila in filas:
+        prev = por_estacion.get(fila.id)
+        if prev is None or abs(fila.fecha_hora - request.fecha_hora) < abs(
+            prev.fecha_hora - request.fecha_hora
+        ):
+            por_estacion[fila.id] = fila
+
+    if len(por_estacion) < 3:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"Datos insuficientes para interpolar: se requieren al menos 3 estaciones "
+                f"activas con lecturas en la ventana temporal (se encontraron {len(por_estacion)})."
+            ),
+        )
+
+    poligono_geojson: Optional[dict] = None
+    if request.zona_id is not None:
+        zona_res = await db.execute(
+            select(func.ST_AsGeoJSON(ZonaEstudio.poligono)).where(
+                ZonaEstudio.id == request.zona_id
+            )
+        )
+        zona_raw = zona_res.scalar_one_or_none()
+        if zona_raw is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"La zona de estudio {request.zona_id} no existe.",
+            )
+        poligono_geojson = json.loads(zona_raw)
+
+    estaciones_list = list(por_estacion.values())
+    mediciones_reales: list[MedicionReal] = []
+    coords_lista: list[tuple[float, float]] = []
+    valores_lista: list[float] = []
+    elevaciones_lista: list[float] = []
+
+    for est in estaciones_list:
+        valor_norm = float(
+            normalizar_concentracion(
+                contaminante=request.contaminante,
+                valor=Decimal(str(est.valor)),
+                unidad_origen=est.unidad,
+                unidad_destino=umbral.unidad,
+            )
+        )
+        nivel, color = clasificar_contra_umbral(valor_norm, umbral)
+        lon_f = float(est.longitud)
+        lat_f = float(est.latitud)
+        elev_f = float(est.elevacion_msnm)
+
+        coords_lista.append((lon_f, lat_f))
+        valores_lista.append(valor_norm)
+        elevaciones_lista.append(elev_f)
+
+        mediciones_reales.append(
+            MedicionReal(
+                tipo_dato="medido",
+                estacion_id=est.id,
+                codigo=est.codigo,
+                nombre=est.nombre,
+                longitud=lon_f,
+                latitud=lat_f,
+                elevacion_msnm=elev_f,
+                valor=round(valor_norm, 6),
+                nivel_alerta=nivel,
+                color_hex=color,
+            )
+        )
+
+    coords_np = np.array(coords_lista, dtype=np.float64)
+    valores_np = np.array(valores_lista, dtype=np.float64)
+    elevaciones_np = np.array(elevaciones_lista, dtype=np.float64)
+
+    puntos_rejilla, bbox, cell_size_deg = _generar_rejilla(
+        coords_np, request.resolucion_malla, poligono_geojson
+    )
+
+    # Estimación de elevación por IDW para posicionar las celdas en 3D
+    valores_idw, elev_estimadas = idw_interpolar(
+        coords_np,
+        valores_np,
+        elevaciones_np,
+        puntos_rejilla,
+        potencia=request.potencia_idw,
+    )
+
+    if request.metodo == "idw":
+        valores_est = valores_idw
+        varianzas: Optional[np.ndarray] = None
+    else:
+        variograma = request.modelo_variograma or "spherical"
+        valores_est, varianzas = kriging_interpolar(
+            coords_np, valores_np, puntos_rejilla, modelo_variograma=variograma
+        )
+
+    superficie_interpolada: list[SuperficieInterpolada] = []
+    for idx in range(puntos_rejilla.shape[0]):
+        val_est = float(np.maximum(0.0, valores_est[idx]))
+        var_est = float(varianzas[idx]) if varianzas is not None else None
+        nivel, color = clasificar_contra_umbral(val_est, umbral)
+        superficie_interpolada.append(
+            SuperficieInterpolada(
+                tipo_dato="estimado",
+                longitud=float(puntos_rejilla[idx, 0]),
+                latitud=float(puntos_rejilla[idx, 1]),
+                elevacion_msnm=round(float(elev_estimadas[idx]), 2),
+                valor=round(val_est, 6),
+                varianza=round(var_est, 6) if var_est is not None else None,
+                nivel_alerta=nivel,
+                color_hex=color,
+            )
+        )
 
     return InterpolacionResponse(
-        contaminante=contaminante,
-        metodo=metodo,
-        resolucion_malla=resolucion_malla,
-        estaciones_utilizadas=len(estaciones),
-        puntos_rejilla=len(puntos_rejilla),
+        contaminante=request.contaminante,
+        unidad=umbral.unidad,
+        metodo=request.metodo,
+        fecha_hora=request.fecha_hora,
+        bbox=bbox,
+        cell_size_deg=cell_size_deg,
+        umbrales=NivelUmbrales(
+            nivel_moderado=float(umbral.nivel_moderado),
+            nivel_alto=float(umbral.nivel_alto),
+            nivel_critico=float(umbral.nivel_critico),
+        ),
         mediciones_reales=mediciones_reales,
         superficie_interpolada=superficie_interpolada,
     )
