@@ -14,7 +14,7 @@ Cada módulo pertenece a un integrante específico para evitar conflictos de có
 | :--- | :--- | :--- | :--- | :--- |
 | **Ryoko** | Base de Datos, Seguridad e Ingesta | `RF-03`, `RF-04`, `RF-05`, `RF-10` | [database/DB.md](database/DB.md) y [backend/BACKEND.md](backend/BACKEND.md) (Módulo A) | **AWS RDS** (PostgreSQL 16 + PostGIS) |
 | **Nafate** | Backend Geoespacial, Interpolación y Analítica | `RF-01`, `RF-02` (procesamiento DEM), `RF-06` (cálculo), `RF-07`, `RF-08` | [backend/BACKEND.md](backend/BACKEND.md) (Módulo B) | **AWS EC2** (FastAPI + Docker + Nginx + Let's Encrypt) |
-| **Sebas** | Frontend Web, Renderizado 3D y Reportes | `RF-01.4/01.5` (UI), `RF-02` (3D), `RF-06` (visual/export), `RF-07.4/07.7`, `RF-09` | [frontend/FRONTEND.md](frontend/FRONTEND.md) | **AWS Amplify** (React + Vite) |
+| **Sebas** | Frontend Web, Renderizado 3D y Reportes | `RF-01.4/01.5` (UI), `RF-02` (3D), `RF-06` (visual/export), `RF-07.4/07.7`, `RF-09` | [frontend/FRONTEND.md](frontend/FRONTEND.md) | **AWS Amplify** (JavaScript + Vite) |
 
 ---
 
@@ -49,13 +49,26 @@ Todas las carpetas del proyecto usan **minúsculas** para garantizar compatibili
 │   │   └── services/         # Lógica de negocio (ingesta, conversión unidades, DEM heightmap, IDW, Kriging, analítica)
 │   └── tests/                # Pruebas unitarias y de precisión matemática
 └── frontend/                 # Responsable principal: Sebas
-    ├── FRONTEND.md           # Especificación React + MapLibre + Deck.gl 3D + Amplify
+    ├── FRONTEND.md           # Especificación JavaScript + Leaflet + Three.js + Amplify
+    ├── index.html            # Shell: panel de controles, mapa 2D, visor 3D y modal de gestión
+    ├── amplify.yml           # Build de AWS Amplify (npm ci, test, build)
     ├── package.json
-    └── src/
-        ├── api/              # Clientes Axios tipados contra FastAPI
-        ├── store/            # Estado global (sesión, filtros activos, capa seleccionada)
-        ├── components/       # UI, formularios, visor 3D, editor de polígonos, gráficas y reportes PDF
-        └── pages/            # Vistas por rol de usuario
+    ├── mock-api/             # API simulada para desarrollo sin Docker ni PostgreSQL
+    ├── public/ejemplos/      # DEM de ejemplo en ESRI ASCII
+    ├── src/
+    │   ├── main.js           # Arranque, estado global, carga API/demo y eventos
+    │   ├── api.js            # Cliente fetch con JWT, CRUD, analítica y DEM
+    │   ├── map.js            # Leaflet: capas, zonas y editor de vértices
+    │   ├── viewer3d.js       # Three.js: terreno, superficie interpolada y estaciones
+    │   ├── terrain.js        # Parseo de DEM (.asc, CSV, GeoTIFF)
+    │   ├── interpolation.js  # IDW local, malla→canvas y mapa de calor
+    │   ├── colors.js         # Umbrales, unidades, niveles y leyenda
+    │   ├── demo.js           # Datos de demostración
+    │   ├── analytics.js      # Series temporales, dispersión y Pearson
+    │   ├── gestion.js        # Modal CRUD por rol (estaciones, mediciones, zonas, analítica, usuarios)
+    │   ├── report.js         # Reportes PDF/PNG
+    │   └── style.css         # Tema visual y responsive
+    └── tests/core.test.mjs   # Pruebas con node:test
 ```
 
 ---
@@ -75,7 +88,7 @@ Todas las carpetas del proyecto usan **minúsculas** para garantizar compatibili
    * Ningún endpoint de escritura (`POST`, `PUT`, `PATCH`, `DELETE`) ni de datos sensibles debe quedar público sin validación de token JWT y verificación de rol.
 5. **Renderizado 3D Eficiente (Terrarium PNG Heightmap):**
    * El backend procesa archivos DEM (`.tif` / `.asc`) con `rasterio` y genera una imagen PNG compacta codificada en **Mapzen Terrarium RGB** (`GET /api/v1/dem/{id}/heightmap.png`) más una textura hipsométrica opcional (`texture.png`), acompañada de `bounds: [west, south, east, north]`.
-   * El frontend renderiza el relieve en Deck.gl mediante `TerrainLayer` en modo imagen única con `bounds`, evitando transferir mallas JSON masivas por red.
+   * El frontend renderiza el relieve con **Three.js** (`frontend/src/viewer3d.js`): descarga el heightmap, decodifica las elevaciones con `elevation_decoder`, construye una malla y aplica la superficie interpolada como textura. Se evita transferir mallas JSON masivas por red.
 6. **Seguridad de Producción y Mixed Content (HTTPS Obligatorio):**
    * AWS Amplify sirve el frontend bajo `https://`. Queda estrictamente prohibido apuntar `VITE_API_URL` en producción a una URL `http://` sin TLS.
    * El backend en AWS EC2 debe exponerse detrás de **Nginx + Let's Encrypt (Certbot)** por puerto `443` (`https://`).

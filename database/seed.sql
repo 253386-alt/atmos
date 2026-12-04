@@ -28,12 +28,12 @@ INSERT INTO roles (nombre, descripcion, permisos) VALUES
 )
 ON CONFLICT (nombre) DO NOTHING;
 
--- 2. Usuario administrador inicial (Credenciales dev: admin@atmosmap.local / AdminAtmos2026!)
+-- 2. Usuario administrador inicial (Credenciales dev: admin@atmosmap.org / AdminAtmos2026!)
 -- IMPORTANTE: Cambiar contraseña tras el primer despliegue en AWS RDS.
 INSERT INTO usuarios (nombre_completo, email, password_hash, rol_id, activo)
 SELECT
     'Administrador AtmosMap',
-    'admin@atmosmap.local',
+    'admin@atmosmap.org',
     crypt('AdminAtmos2026!', gen_salt('bf', 10)),
     r.id,
     TRUE
