@@ -3,7 +3,7 @@ import {
   API_BASE, apiConfigurada, ApiError, haySesion, usuarioGuardado,
   login, logout, getMe, getEstaciones, getPuntosGeograficos, getZonas,
   getUmbrales, getDEMs, getMediciones, getInterpolacion, getZonasCriticas,
-  getHistorialEstacion, cargarDEMDelServidor,
+  getHistorialEstacion, getHistorialDetallado, cargarDEMDelServidor, subirDEM,
 } from './api.js';
 import { idwGrid, gridACanvas, calorACanvas, gridEstadisticas } from './interpolation.js';
 import { parseDEMArchivo, demoDEM, estacionesFueraDelDEM } from './terrain.js';
@@ -18,6 +18,7 @@ import {
   medicionesDemo, zonasCriticasDemo, historialDemo, bboxDe,
 } from './demo.js';
 import * as rep from './report.js';
+import { initGestion } from './gestion.js';
 
 const $ = (id) => document.getElementById(id);
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -48,6 +49,7 @@ const st = {
 
 const mapa = new Mapa($('map'));
 const visor = new Viewer3D($('threeBox'));
+let gestion = null;
 
 // ---------- Utilidades de interfaz ----------
 function setEstado(texto, tipo = '') {
@@ -163,6 +165,7 @@ function actualizarUIAPI() {
     chip.className = 'chip';
     loginForm.classList.add('oculto');
     sesionInfo.classList.add('oculto');
+    $('btnGestion').classList.add('oculto');
     conexion.open = false;
     ayuda.textContent = 'Define VITE_API_URL para conectar la API. Sin ella se usan datos de demostración.';
     setModo('Modo demostración: la API no está configurada (VITE_API_URL).', '');
@@ -175,6 +178,7 @@ function actualizarUIAPI() {
     chip.className = 'chip ok';
     loginForm.classList.add('oculto');
     sesionInfo.classList.remove('oculto');
+    $('btnGestion').classList.remove('oculto');
     const u = st.usuario || {};
     $('usuarioInfo').textContent = `${u.nombre_completo || u.email || 'Sesión activa'}${u.rol ? ` · ${u.rol}` : ''}`;
     ayuda.textContent = `Conectado a ${API_BASE}`;
@@ -190,6 +194,7 @@ function actualizarUIAPI() {
     chip.className = `chip ${st.usuario && haySesion() ? '' : 'warn'}`;
     loginForm.classList.remove('oculto');
     sesionInfo.classList.toggle('oculto', !(st.usuario && haySesion()));
+    $('btnGestion').classList.add('oculto');
     if (st.usuario && haySesion()) {
       const u = st.usuario || {};
       $('usuarioInfo').textContent = `${u.nombre_completo || u.email || 'Sesión activa'} · vista demo`;
@@ -198,6 +203,7 @@ function actualizarUIAPI() {
     conexion.open = true;
     setModo('Vista de demostración · inicia sesión para consultar la API.', 'warn');
   }
+  gestion?.aplicarPermisos();
 }
 
 // ---------- Capas ----------
@@ -471,12 +477,38 @@ async function entrar() {
 
 async function salir() {
   await logout();
+  gestion?.cerrar();
   st.usuario = null;
   st.origen = 'demo';
   st.metodoReal = 'IDW local';
   await cargarDemo();
   actualizarUIAPI();
   setEstado('Sesión cerrada. Vista de demostración.', 'warn');
+}
+
+// ---------- Recargas tras cambios de gestión ----------
+async function recargarEstaciones() {
+  st.estaciones = await getEstaciones();
+  st.bbox = bboxDe(st.estaciones);
+  poblarEstaciones();
+  mapa.ajustar(st.bbox);
+  aplicarCapas();
+  actualizarStats();
+  actualizarVistaInfo();
+  return st.estaciones;
+}
+
+async function recargarZonas() {
+  st.zonas = await getZonas();
+  mapa.setZonas(st.zonas, $('capaZonas').checked);
+  return st.zonas;
+}
+
+async function recargarUmbrales() {
+  st.umbrales = await getUmbrales();
+  aplicarUmbrales();
+  await refrescar();
+  return st.umbrales;
 }
 
 // ---------- Exportaciones ----------
@@ -500,11 +532,11 @@ async function capturarMapa() {
 async function historialDe(est) {
   if (st.fuente === 'api' && haySesion()) {
     try {
-      const filas = await getHistorialEstacion(est);
-      if (filas.length) return { filas, fuente: 'API' };
+      const data = await getHistorialDetallado(est);
+      if (data.filas.length) return { filas: data.filas, meteorologia: data.meteorologia, fuente: 'API' };
     } catch { /* se usa el historial de demostración */ }
   }
-  return { filas: historialDemo(est), fuente: 'demo' };
+  return { filas: historialDemo(est), meteorologia: [], fuente: 'demo' };
 }
 
 // ---------- Eventos ----------
@@ -576,6 +608,33 @@ $('demServidor').addEventListener('change', async () => {
   }
 });
 
+$('btnSubirDEM').addEventListener('click', async () => {
+  const f = $('demFileServidor').files?.[0];
+  if (!f) {
+    setEstado('Selecciona un archivo DEM (.asc o .tif) para subir.', 'warn');
+    return;
+  }
+  const btn = $('btnSubirDEM');
+  botonCargando(btn, true, 'Subiendo…');
+  setEstado(`Subiendo ${f.name} al servidor…`);
+  try {
+    const res = await subirDEM(f, { nombre: f.name });
+    st.dems = await getDEMs();
+    poblarDEMs();
+    const id = res?.id ?? st.dems.find((d) => d.nombre === (res?.nombre || f.name))?.id;
+    if (id != null && [...$('demServidor').options].some((o) => o.value === String(id))) {
+      $('demServidor').value = String(id);
+      $('demServidor').dispatchEvent(new Event('change'));
+    }
+    $('demFileServidor').value = '';
+    setEstado(`DEM subido: ${res?.nombre || f.name}.`, 'ok');
+  } catch (e) {
+    setEstado(`No se pudo subir el DEM: ${e.message}`, 'error');
+  } finally {
+    botonCargando(btn, false);
+  }
+});
+
 const mostrar = (cual) => {
   const es2d = cual === '2d';
   $('vista2d').classList.toggle('oculta', !es2d);
@@ -584,6 +643,20 @@ const mostrar = (cual) => {
   $('tab3d').setAttribute('aria-selected', String(!es2d));
   if (es2d) mapa.invalidar(); else visor.resize();
 };
+
+// ---------- Gestión de datos (RBAC) ----------
+gestion = initGestion({
+  estado: st,
+  mapa,
+  mostrar,
+  setEstado,
+  fechaInput,
+  refrescar,
+  recargarEstaciones,
+  recargarZonas,
+  recargarUmbrales,
+});
+$('btnGestion').addEventListener('click', () => gestion.abrir());
 
 $('tab2d').addEventListener('click', () => mostrar('2d'));
 $('tab3d').addEventListener('click', () => mostrar('3d'));
@@ -630,14 +703,15 @@ $('btnRepZonas').addEventListener('click', conEstado(async () => {
 $('btnRepEst').addEventListener('click', conEstado(async () => {
   const est = st.estaciones.find((e) => String(e.id) === $('selEstacion').value);
   if (!est) throw new Error('Selecciona una estación.');
-  const { filas, fuente } = await historialDe(est);
+  const { filas, meteorologia, fuente } = await historialDe(est);
   if (!filas.length) throw new Error('La estación no tiene historial disponible.');
-  rep.reportePorEstacion(est, filas, { fuente, cont: contActual() });
+  rep.reportePorEstacion(est, filas, { fuente, cont: contActual(), meteorologia });
 }));
 
 window.addEventListener('atmosmap:sesion-expirada', () => {
   st.usuario = null;
-  st.fuente = apiConfigurada ? 'demo' : 'demo';
+  gestion?.cerrar();
+  st.fuente = 'demo';
   actualizarUIAPI();
   setEstado('La sesión expiró. Se muestran datos de demostración; vuelve a iniciar sesión.', 'warn');
   cargarDemo().then(actualizarUIAPI).catch((e) => setEstado(`Error: ${e.message}`, 'error'));

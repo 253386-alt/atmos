@@ -451,7 +451,32 @@ export function reportePorEstacion(est, historial, opciones = {}) {
       normalizarContaminante(h.contaminante),
       `${fmtNumero(h.valor, 2)} ${UNIDADES[normalizarContaminante(h.contaminante)] || h.unidad || ''}`,
     ]);
-  tabla(pdf, y, ['Fecha y hora', 'Contaminante', 'Valor'], ultimos, [78, 46, 56]);
+  y = tabla(pdf, y, ['Fecha y hora', 'Contaminante', 'Valor'], ultimos, [78, 46, 56]);
+
+  const meteo = (opciones.meteorologia || [])
+    .filter((m) => m && m.fecha)
+    .slice(0, 24);
+  if (meteo.length) {
+    y += 8;
+    if (y > 244) { pdf.addPage(); y = 26; }
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(10);
+    pdf.text('Meteorología reciente', 10, y);
+    y += 5;
+    const filasMeteo = meteo.map((m) => [
+      fechaBonita(m.fecha),
+      m.temperatura == null ? '—' : `${fmtNumero(m.temperatura, 1)}`,
+      m.viento == null ? '—' : `${fmtNumero(m.viento, 1)} ${m.unidadViento || 'm/s'}`,
+      m.direccion == null ? '—' : String(m.direccion),
+    ]);
+    tabla(
+      pdf,
+      y,
+      ['Fecha y hora', 'Temp. (°C)', 'Viento', 'Dirección'],
+      filasMeteo,
+      [72, 34, 48, 36],
+    );
+  }
 
   pie(pdf);
   pdf.save(`reporte-estacion-${est.codigo}-${sello()}.pdf`);

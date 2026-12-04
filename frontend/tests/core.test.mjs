@@ -5,8 +5,9 @@ import { parseDEM, demoDEM, elevacionEn, estacionesFueraDelDEM } from '../src/te
 import { idwGrid, gridEstadisticas } from '../src/interpolation.js';
 import {
   nivelDe, nivelInfo, colorDe, normalizarContaminante, setUmbralesDesdeApi,
-  UMBRALES, estadisticas, unidadBonita,
+  UMBRALES, estadisticas, unidadBonita, unidadBackend,
 } from '../src/colors.js';
+import { coeficientePearson } from '../src/analytics.js';
 import { bboxDe, DEMO_ESTACIONES, valorDemo } from '../src/demo.js';
 
 const BBOX = [-92.68, 16.68, -92.58, 16.78];
@@ -167,4 +168,28 @@ test('bboxDe contiene todas las estaciones', () => {
     assert.ok(est.lon >= w && est.lon <= e);
     assert.ok(est.lat >= s && est.lat <= n);
   }
+});
+
+test('unidadBackend usa el literal que acepta la API', () => {
+  assert.equal(unidadBackend('PM2.5'), 'ug/m3');
+  assert.equal(unidadBackend('NO2'), 'ug/m3');
+  assert.equal(unidadBackend('CO'), 'ppm');
+});
+
+test('coeficientePearson detecta correlación perfecta y nula', () => {
+  const perfecta = coeficientePearson([1, 2, 3, 4], [2, 4, 6, 8]);
+  assert.equal(perfecta.n, 4);
+  assert.ok(Math.abs(perfecta.r - 1) < 1e-12);
+
+  const inversa = coeficientePearson([1, 2, 3, 4], [8, 6, 4, 2]);
+  assert.ok(Math.abs(inversa.r + 1) < 1e-12);
+
+  const plana = coeficientePearson([1, 2, 3, 4], [5, 5, 5, 5]);
+  assert.equal(plana.r, null);
+});
+
+test('coeficientePearson ignora pares no numéricos', () => {
+  const r = coeficientePearson([1, 2, 'x', 4], [2, 4, 6, null]);
+  assert.equal(r.n, 2);
+  assert.ok(Number.isFinite(r.r));
 });

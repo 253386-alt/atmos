@@ -11,6 +11,11 @@ export const UNIDADES = {
   O3: 'µg/m³',
 };
 
+// Unidad literal que espera el backend (solo acepta "ug/m3" o "ppm").
+export function unidadBackend(cont) {
+  return normalizarContaminante(cont) === 'CO' ? 'ppm' : 'ug/m3';
+}
+
 // 3 umbrales => 4 niveles: Bueno | Moderado | Alto | Crítico
 export const UMBRALES = {
   'PM2.5': [12, 35.5, 55.5],

@@ -116,6 +116,41 @@ async function peticion(path, { method = 'GET', params, body, autenticado = true
 
 const get = (path, params, opciones = {}) => peticion(path, { ...opciones, method: 'GET', params });
 const post = (path, body, opciones = {}) => peticion(path, { ...opciones, method: 'POST', body });
+const put = (path, body, opciones = {}) => peticion(path, { ...opciones, method: 'PUT', body });
+const patch = (path, body, opciones = {}) => peticion(path, { ...opciones, method: 'PATCH', body });
+const del = (path, opciones = {}) => peticion(path, { ...opciones, method: 'DELETE' });
+
+async function peticionFormData(path, formData, { method = 'POST', timeout = 60000 } = {}) {
+  if (!API_BASE) throw new ApiError('La API no está configurada (VITE_API_URL).', 0);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers: cabeceras(true),
+      body: formData,
+      signal: ctrl.signal,
+    });
+    const texto = await res.text();
+    let data = null;
+    try { data = texto ? JSON.parse(texto) : null; } catch { data = null; }
+    if (!res.ok) {
+      if (res.status === 401) {
+        limpiarSesion();
+        window.dispatchEvent(new CustomEvent('atmosmap:sesion-expirada'));
+      }
+      const detalle = data?.detail || data?.message || `HTTP ${res.status}`;
+      throw new ApiError(String(detalle), res.status, detalle);
+    }
+    return data;
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    if (e?.name === 'AbortError') throw new ApiError('La operación tardó demasiado.', 0);
+    throw new ApiError('No se pudo conectar con la API. Revisa la URL y CORS.', 0);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // ---------- Autenticación ----------
 export async function login(email, password) {
@@ -140,6 +175,15 @@ export async function getMe() {
 // ---------- Catálogos ----------
 export async function getEstaciones() {
   const data = await get('/estaciones', { activa: true });
+  return normalizarEstaciones(data);
+}
+
+export async function getTodasEstaciones() {
+  const data = await get('/estaciones');
+  return normalizarEstaciones(data);
+}
+
+function normalizarEstaciones(data) {
   return (Array.isArray(data) ? data : [])
     .map((e) => ({
       id: String(e.id),
@@ -154,6 +198,18 @@ export async function getEstaciones() {
       zona_id: e.zona_id ?? null,
     }))
     .filter((e) => Number.isFinite(e.lat) && Number.isFinite(e.lon));
+}
+
+export async function crearEstacion(payload) {
+  return post('/estaciones', payload);
+}
+
+export async function actualizarEstacion(id, payload) {
+  return put(`/estaciones/${encodeURIComponent(id)}`, payload);
+}
+
+export async function cambiarEstadoEstacion(id, activa, detalle = '') {
+  return patch(`/estaciones/${encodeURIComponent(id)}/estado`, { activa, detalle });
 }
 
 export async function getPuntosGeograficos() {
@@ -174,9 +230,25 @@ export async function getZonas() {
   return (Array.isArray(data) ? data : []).filter((z) => z?.poligono_geojson);
 }
 
+export async function crearZona(payload) {
+  return post('/zonas', payload);
+}
+
+export async function actualizarZona(id, payload) {
+  return put(`/zonas/${encodeURIComponent(id)}`, payload);
+}
+
+export async function eliminarZona(id) {
+  return del(`/zonas/${encodeURIComponent(id)}`);
+}
+
 export async function getUmbrales() {
   const data = await get('/umbrales');
   return Array.isArray(data) ? data : [];
+}
+
+export async function actualizarUmbral(contaminante, payload) {
+  return patch(`/umbrales/${encodeURIComponent(contaminante)}`, payload);
 }
 
 export async function getDEMs() {
@@ -228,6 +300,16 @@ export async function getMediciones(cont, fecha) {
     }
   }
   return [...porEstacion.values()].map((x) => x.valor);
+}
+
+export async function crearMedicion(payload) {
+  return post('/mediciones/contaminantes', payload);
+}
+
+export async function importarMediciones(file) {
+  const fd = new FormData();
+  fd.append('file', file, file.name);
+  return peticionFormData('/mediciones/importar', fd);
 }
 
 export async function getInterpolacion(cont, metodo, fecha, bbox) {
@@ -362,18 +444,80 @@ export async function getZonasCriticas(cont, fecha) {
   return data;
 }
 
+export async function compararTemporal({ contaminante, fechaInicio, fechaFin, granularidad = 'dia', estacionId } = {}) {
+  return get('/analitica/comparar', {
+    contaminante,
+    fecha_inicio: fechaInicio,
+    fecha_fin: fechaFin,
+    granularidad,
+    estacion_id: estacionId || undefined,
+  });
+}
+
+export async function correlacionMeteo({ contaminante, estacionId, fechaInicio, fechaFin, limite = 500 } = {}) {
+  return get('/analitica/correlacion-meteo', {
+    contaminante: contaminante || undefined,
+    estacion_id: estacionId || undefined,
+    fecha_inicio: fechaInicio || undefined,
+    fecha_fin: fechaFin || undefined,
+    limite,
+  });
+}
+
 export async function getHistorialEstacion(est) {
   const data = await get(`/estaciones/${encodeURIComponent(est.id)}/historial`);
+  return normalizarHistorial(data).filas;
+}
+
+export async function getHistorialDetallado(est, limit = 200) {
+  const data = await get(`/estaciones/${encodeURIComponent(est.id)}/historial`, { limit });
+  return normalizarHistorial(data);
+}
+
+function normalizarHistorial(data) {
   const filas = Array.isArray(data?.ultimas_contaminantes) ? data.ultimas_contaminantes : [];
-  return filas
-    .map((h) => ({
-      fecha: h.fecha_hora ?? h.fecha,
-      contaminante: h.contaminante,
-      valor: Number(h.valor),
-      unidad: unidadBonita(h.unidad),
-    }))
-    .filter((h) => Number.isFinite(h.valor) && h.fecha)
-    .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+  const meteorologia = Array.isArray(data?.ultimas_meteorologia) ? data.ultimas_meteorologia : [];
+  return {
+    estacion: data?.estacion || null,
+    eventos: Array.isArray(data?.eventos) ? data.eventos : [],
+    filas: filas
+      .map((h) => ({
+        fecha: h.fecha_hora ?? h.fecha,
+        contaminante: h.contaminante,
+        valor: Number(h.valor),
+        unidad: unidadBonita(h.unidad),
+      }))
+      .filter((h) => Number.isFinite(h.valor) && h.fecha)
+      .sort((a, b) => new Date(a.fecha) - new Date(b.fecha)),
+    meteorologia: meteorologia
+      .map((m) => ({
+        fecha: m.fecha_hora ?? m.fecha,
+        temperatura: m.temperatura_c ?? m.temperatura,
+        viento: m.velocidad_viento,
+        unidadViento: m.unidad_viento || 'm/s',
+        direccion: m.direccion_cardinal ?? m.direccion_viento_grados,
+      }))
+      .filter((m) => m.fecha)
+      .sort((a, b) => new Date(b.fecha) - new Date(a.fecha)),
+  };
+}
+
+// ---------- Usuarios ----------
+export async function getUsuarios() {
+  const data = await get('/usuarios');
+  return Array.isArray(data) ? data : [];
+}
+
+export async function crearUsuario(payload) {
+  return post('/usuarios', payload);
+}
+
+export async function actualizarUsuario(id, payload) {
+  return patch(`/usuarios/${encodeURIComponent(id)}`, payload);
+}
+
+export async function desactivarUsuario(id) {
+  return del(`/usuarios/${encodeURIComponent(id)}`);
 }
 
 // ---------- DEM del servidor ----------
@@ -435,4 +579,12 @@ export async function cargarDEMDelServidor(dem) {
     } catch { /* la textura es opcional */ }
   }
   return { dem: modelo, textura };
+}
+
+export async function subirDEM(file, { nombre, zonaId } = {}) {
+  const fd = new FormData();
+  fd.append('file', file, file.name);
+  if (nombre) fd.append('nombre', nombre);
+  if (zonaId) fd.append('zona_id', zonaId);
+  return peticionFormData('/dem/subir', fd, { timeout: 120000 });
 }

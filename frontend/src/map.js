@@ -27,6 +27,8 @@ export class Mapa {
     this.map.getPane('interpPane').style.zIndex = 380;
     this.map.createPane('calorPane');
     this.map.getPane('calorPane').style.zIndex = 390;
+    this.map.createPane('dibujoPane');
+    this.map.getPane('dibujoPane').style.zIndex = 420;
 
     // Orden de capas: zonas -> interpolación -> calor -> puntos -> estaciones -> críticos
     this.capaZonas = L.layerGroup().addTo(this.map);
@@ -35,6 +37,12 @@ export class Mapa {
     this.capaPuntos = L.layerGroup().addTo(this.map);
     this.capaEst = L.layerGroup().addTo(this.map);
     this.capaCriticos = L.layerGroup().addTo(this.map);
+    this.capaDibujo = L.layerGroup().addTo(this.map);
+    this.modoZona = null;
+    this.verticesZona = [];
+    this.polyZona = null;
+    this.onZonaChange = null;
+    this._clickZona = (e) => this._agregarVerticeZona(e.latlng);
   }
 
   ajustar(bbox) {
@@ -156,6 +164,112 @@ export class Mapa {
       );
       m.addTo(this.capaCriticos);
     }
+  }
+
+  // ---------- Editor de zonas (RF-01.5) ----------
+  iniciarZona(geojson, onChange) {
+    this.cancelarZona();
+    this.onZonaChange = typeof onChange === 'function' ? onChange : null;
+    this.modoZona = geojson ? 'editar' : 'crear';
+    this.capaDibujo.clearLayers();
+    this.verticesZona = [];
+
+    this.polyZona = L.polygon([], {
+      pane: 'dibujoPane',
+      color: '#0f766e',
+      weight: 2.5,
+      dashArray: '7 4',
+      fillColor: '#14b8a6',
+      fillOpacity: 0.14,
+      interactive: false,
+    }).addTo(this.capaDibujo);
+
+    const anillo = this._anilloDe(geojson);
+    for (const [lon, lat] of anillo) this._agregarVerticeZona(L.latLng(lat, lon), false);
+
+    this._sincronizarZona();
+    this.map.on('click', this._clickZona);
+    this.map.getContainer().classList.add('dibujando');
+
+    if (anillo.length) {
+      const bounds = L.latLngBounds(anillo.map(([lon, lat]) => [lat, lon]));
+      this.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
+    }
+  }
+
+  _anilloDe(geojson) {
+    let g = geojson;
+    if (typeof g === 'string') { try { g = JSON.parse(g); } catch { return []; } }
+    const coords = g?.features?.[0]?.geometry?.coordinates
+      || (g?.type === 'Feature' ? g?.geometry?.coordinates : g?.coordinates);
+    if (!Array.isArray(coords) || !Array.isArray(coords[0])) return [];
+    const anillo = coords[0]
+      .map(([lon, lat]) => [Number(lon), Number(lat)])
+      .filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
+    // El anillo GeoJSON repite el primer punto al final.
+    if (anillo.length > 1) {
+      const [a, b] = [anillo[0], anillo[anillo.length - 1]];
+      if (a[0] === b[0] && a[1] === b[1]) anillo.pop();
+    }
+    return anillo;
+  }
+
+  _agregarVerticeZona(latlng, avisar = true) {
+    if (!this.modoZona) return;
+    const icon = L.divIcon({
+      className: 'vertice-zona',
+      html: '<span></span>',
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
+    });
+    const m = L.marker(latlng, {
+      draggable: true,
+      keyboard: false,
+      pane: 'dibujoPane',
+      icon,
+    });
+    m.on('drag', () => this._sincronizarZona());
+    m.on('contextmenu', () => {
+      this.verticesZona = this.verticesZona.filter((x) => x !== m);
+      this.capaDibujo.removeLayer(m);
+      this._sincronizarZona();
+    });
+    m.addTo(this.capaDibujo);
+    this.verticesZona.push(m);
+    this._sincronizarZona(avisar);
+  }
+
+  _sincronizarZona(avisar = true) {
+    if (!this.polyZona) return;
+    const latlngs = this.verticesZona.map((m) => m.getLatLng());
+    this.polyZona.setLatLngs(latlngs);
+    if (avisar && this.onZonaChange) this.onZonaChange(this.geojsonZona(), latlngs.length);
+  }
+
+  geojsonZona() {
+    const anillo = this.verticesZona.map((m) => {
+      const { lat, lng } = m.getLatLng();
+      return [Number(lng.toFixed(6)), Number(lat.toFixed(6))];
+    });
+    if (anillo.length >= 3) anillo.push([...anillo[0]]);
+    return { type: 'Polygon', coordinates: [anillo] };
+  }
+
+  cancelarZona() {
+    this.map.off('click', this._clickZona);
+    this.capaDibujo.clearLayers();
+    this.map.getContainer().classList.remove('dibujando');
+    this.modoZona = null;
+    this.verticesZona = [];
+    this.polyZona = null;
+  }
+
+  terminarZona() {
+    if (this.verticesZona.length < 3) return null;
+    const geojson = this.geojsonZona();
+    this.map.off('click', this._clickZona);
+    this.map.getContainer().classList.remove('dibujando');
+    return geojson;
   }
 
   _imagen(actual, canvas, bbox, visible, pane = 'interpPane') {

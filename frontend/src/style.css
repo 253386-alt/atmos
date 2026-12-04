@@ -515,8 +515,222 @@ main {
   color: #8a9b98;
 }
 
+/* ---------- Gestión de datos (modal) ---------- */
+.tab-accion {
+  margin-left: 4px;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(180deg, #14736b, #0f4c48);
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(15, 76, 72, 0.18);
+}
+.tab-accion:hover { filter: brightness(1.06); }
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(10, 32, 30, 0.55);
+  backdrop-filter: blur(3px);
+}
+.modal-caja {
+  display: flex;
+  flex-direction: column;
+  width: min(1040px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  background: #fbfdfc;
+  border: 1px solid #cfe0dd;
+  border-radius: 18px;
+  box-shadow: 0 30px 80px rgba(8, 35, 32, 0.38);
+}
+.modal-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px 14px;
+  background: linear-gradient(180deg, #fbfdfc, #f1f8f6);
+  border-bottom: 1px solid var(--line);
+}
+.modal-cabecera h2 { margin: 0; font-size: 17px; letter-spacing: -0.02em; }
+.modal-cabecera .ayuda { margin-top: 3px; }
+.modal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 10px 20px 0;
+  background: #f3f9f7;
+  border-bottom: 1px solid var(--line);
+}
+.modal-tabs button {
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  color: #5d7370;
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  cursor: pointer;
+}
+.modal-tabs button:hover { color: var(--brand); background: #e9f3f1; }
+.modal-tabs button[aria-selected="true"] {
+  color: var(--brand);
+  background: #fff;
+  border-color: var(--line);
+  box-shadow: 0 -2px 6px rgba(15, 76, 72, 0.05);
+}
+.modal-panel { padding: 18px 20px 22px; overflow-y: auto; }
+.gestion-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 22px;
+}
+.gestion-grid > div { min-width: 0; }
+.gestion-grid h3 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #52706b;
+}
+.fila-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fila-dos label { margin-bottom: 9px; }
+.fila-acciones { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 4px; }
+.separador {
+  margin: 22px 0 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #52706b;
+}
+.btn.mini { padding: 5px 9px; font-size: 11px; border-radius: 7px; }
+.btn.peligro { color: #8a1c13; background: #fdeceb; border-color: #f2c6c1; }
+.btn.peligro:hover { background: #fbdcd9; }
+
+.lista-gestion {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 320px;
+  padding-right: 3px;
+  overflow-y: auto;
+}
+.item-gestion {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.item-gestion.inactiva { opacity: 0.62; background: #f6f9f8; }
+.item-gestion strong { font-size: 12.5px; color: #1d3a36; }
+.item-gestion small { margin: 2px 0 4px; color: #71857f; }
+.item-gestion .fila-acciones { margin: 0; flex: 0 0 auto; }
+.chip-mini {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 7px;
+  font-size: 9.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  background: #f1f5f4;
+  color: #5b716e;
+  border: 1px solid #dbe6e4;
+}
+.chip-mini.ok { background: #e6f6ed; color: #1a6b42; border-color: #b9e3c9; }
+.chip-mini.off { background: #fdecea; color: #8a1c13; border-color: #f3c1bb; }
+
+.tabla-scroll { overflow-x: auto; }
+.tabla { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tabla th, .tabla td {
+  padding: 6px 7px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid #e3ece9;
+}
+.tabla th {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6d817e;
+  background: #f3f9f7;
+}
+.tabla td input.input-mini { width: 74px; padding: 4px 6px; font-size: 11.5px; }
+
+.chart {
+  display: block;
+  width: 100%;
+  height: 220px;
+  margin-top: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.kpi-variacion { margin-top: 8px; font-size: 12px; color: #52706b; }
+.kpi-variacion span { font-size: 20px; font-weight: 800; color: #24504b; }
+.kpi-variacion span.sube { color: #b42318; }
+.kpi-variacion span.baja { color: #1f7a4d; }
+.lista-errores { margin-top: 8px; font-size: 11px; color: #8a1c13; }
+.lista-errores ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* Editor de zonas sobre Leaflet */
+.vertice-zona { background: transparent; border: 0; }
+.vertice-zona span {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #14b8a6;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: grab;
+}
+.leaflet-container.dibujando { cursor: crosshair; }
+
+.dibujo-bar {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #eaf6f4;
+  background: rgba(15, 56, 52, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  box-shadow: 0 14px 40px rgba(8, 35, 32, 0.4);
+  backdrop-filter: blur(8px);
+  transform: translateX(-50%);
+}
+.dibujo-bar .btn { color: #fff; background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.22); }
+.dibujo-bar .btn.primario { color: #06302d; background: #14b8a6; border-color: #0ea596; }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 980px) {
+  .modal { padding: 10px; }
+  .modal-caja { max-height: calc(100dvh - 20px); }
+  .gestion-grid { grid-template-columns: 1fr; }
   .app {
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr);
@@ -545,6 +759,12 @@ main {
   .leyenda { display: none; }
   .ayuda3d { max-width: 90%; white-space: normal; text-align: center; }
   .grid-botones { grid-template-columns: 1fr; }
+  .fila-dos { grid-template-columns: 1fr; }
+  .modal-tabs { padding: 8px 12px 0; }
+  .modal-tabs button { padding: 7px 10px; font-size: 11px; }
+  .modal-panel { padding: 14px 12px 18px; }
+  .item-gestion { flex-direction: column; }
+  .dibujo-bar { width: calc(100% - 20px); flex-wrap: wrap; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

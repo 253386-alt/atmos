@@ -90,6 +90,13 @@
           Archivo DEM (.asc, .csv, .tif)
           <input type="file" id="demFile" accept=".asc,.txt,.csv,.tif,.tiff" />
         </label>
+        <div id="demSubida" class="oculto">
+          <label class="archivo">
+            Subir DEM al servidor (.asc, .tif)
+            <input type="file" id="demFileServidor" accept=".asc,.tif,.tiff" />
+          </label>
+          <button id="btnSubirDEM" class="btn ancho" type="button">Subir DEM al servidor</button>
+        </div>
         <small>ESRI ASCII Grid, matriz CSV o GeoTIFF. Si la API tiene DEM cargados, puedes elegirlos aquí.</small>
         <label class="rango">Exageración vertical <output id="exagVal">1.2×</output>
           <input type="range" id="exag" min="0.2" max="4" step="0.1" value="1.2" />
@@ -121,6 +128,7 @@
         <button role="tab" id="tab2d" aria-selected="true" aria-controls="vista2d">Mapa</button>
         <button role="tab" id="tab3d" aria-selected="false" aria-controls="vista3d">Terreno 3D</button>
         <span id="vistaInfo" class="tabs-info"></span>
+        <button id="btnGestion" class="tab-accion oculto" type="button">Gestión</button>
       </nav>
 
       <div class="stage">
@@ -145,6 +153,209 @@
         </div>
       </div>
     </main>
+  </div>
+
+  <!-- Gestión de datos (según rol) -->
+  <div id="gestion" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="gestionTitulo">
+    <div class="modal-caja">
+      <header class="modal-cabecera">
+        <div>
+          <h2 id="gestionTitulo">Gestión de datos</h2>
+          <p id="gestionRol" class="ayuda"></p>
+        </div>
+        <button id="btnCerrarGestion" class="btn" type="button">Cerrar</button>
+      </header>
+
+      <nav class="modal-tabs" role="tablist" aria-label="Secciones de gestión">
+        <button type="button" role="tab" data-panel="estaciones" data-roles="administrador,tecnico_ambiental">Estaciones</button>
+        <button type="button" role="tab" data-panel="mediciones" data-roles="administrador,tecnico_ambiental">Mediciones</button>
+        <button type="button" role="tab" data-panel="zonas" data-roles="administrador,analista_ambiental">Zonas</button>
+        <button type="button" role="tab" data-panel="analitica" data-roles="administrador,tecnico_ambiental,analista_ambiental,usuario_consulta">Analítica</button>
+        <button type="button" role="tab" data-panel="usuarios" data-roles="administrador">Usuarios y umbrales</button>
+      </nav>
+
+      <!-- ESTACIONES -->
+      <section class="modal-panel oculto" data-panel="estaciones">
+        <div class="gestion-grid">
+          <div>
+            <h3 id="estFormTitulo">Nueva estación</h3>
+            <label>Código <input id="estCodigo" maxlength="30" placeholder="EST-01" /></label>
+            <label>Nombre <input id="estNombre" maxlength="150" placeholder="Estación Centro" /></label>
+            <label>Descripción <input id="estDescripcion" maxlength="255" /></label>
+            <label>Ubicación <input id="estUbicacion" maxlength="255" /></label>
+            <div class="fila-dos">
+              <label>Latitud <input id="estLat" type="number" step="0.000001" min="-90" max="90" /></label>
+              <label>Longitud <input id="estLon" type="number" step="0.000001" min="-180" max="180" /></label>
+            </div>
+            <label>Elevación (m s.n.m.) <input id="estElev" type="number" step="1" min="-500" max="9000" /></label>
+            <label>Zona <select id="estZona"><option value="">Sin zona</option></select></label>
+            <div class="fila-acciones">
+              <button id="btnEstGuardar" class="btn primario" type="button">Guardar</button>
+              <button id="btnEstLimpiar" class="btn" type="button">Limpiar</button>
+            </div>
+            <p id="estMsg" class="ayuda" role="alert"></p>
+          </div>
+          <div>
+            <h3>Estaciones registradas</h3>
+            <div id="estLista" class="lista-gestion"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MEDICIONES -->
+      <section class="modal-panel oculto" data-panel="mediciones">
+        <div class="gestion-grid">
+          <div>
+            <h3>Registrar medición</h3>
+            <label>Estación <select id="medEstacion"></select></label>
+            <label>Contaminante
+              <select id="medContaminante">
+                <option value="PM2.5">PM2.5</option>
+                <option value="PM10">PM10</option>
+                <option value="NO2">NO₂</option>
+                <option value="SO2">SO₂</option>
+                <option value="CO">CO</option>
+                <option value="O3">O₃</option>
+              </select>
+            </label>
+            <label>Fecha y hora <input id="medFecha" type="datetime-local" /></label>
+            <div class="fila-dos">
+              <label>Valor <input id="medValor" type="number" step="0.001" min="0" /></label>
+              <label>Unidad <input id="medUnidad" value="ug/m3" readonly /></label>
+            </div>
+            <button id="btnMedGuardar" class="btn primario ancho" type="button">Registrar medición</button>
+            <p id="medMsg" class="ayuda" role="alert"></p>
+          </div>
+          <div>
+            <h3>Importar CSV / Excel</h3>
+            <p class="ayuda">Columnas esperadas: <code>codigo_estacion, fecha_hora, contaminante, valor, unidad</code>.</p>
+            <label class="archivo">Archivo <input id="medArchivo" type="file" accept=".csv,.xlsx,.xls" /></label>
+            <button id="btnMedImportar" class="btn ancho" type="button">Importar archivo</button>
+            <p id="medImportMsg" class="ayuda" role="alert"></p>
+            <div id="medImportDetalle" class="lista-errores"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ZONAS -->
+      <section class="modal-panel oculto" data-panel="zonas">
+        <div class="gestion-grid">
+          <div>
+            <h3>Zona de estudio</h3>
+            <label>Zona <select id="zonaSel"><option value="">Nueva zona</option></select></label>
+            <label>Nombre <input id="zonaNombre" maxlength="150" placeholder="Valle Central" /></label>
+            <label>Descripción <input id="zonaDescripcion" maxlength="255" /></label>
+            <div class="fila-acciones">
+              <button id="btnZonaDibujar" class="btn primario" type="button">Dibujar en el mapa</button>
+              <button id="btnZonaGuardar" class="btn" type="button" disabled>Guardar</button>
+              <button id="btnZonaEliminar" class="btn peligro" type="button" disabled>Eliminar</button>
+            </div>
+            <p id="zonaMsg" class="ayuda" role="alert"></p>
+            <p class="ayuda">Clic para agregar vértices, arrastra para mover y clic derecho para borrar un vértice.</p>
+          </div>
+          <div>
+            <h3>Zonas registradas</h3>
+            <div id="zonaLista" class="lista-gestion"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ANALÍTICA -->
+      <section class="modal-panel oculto" data-panel="analitica">
+        <div class="gestion-grid">
+          <div>
+            <h3>Comparativa temporal</h3>
+            <label>Contaminante
+              <select id="cmpContaminante">
+                <option value="PM2.5">PM2.5</option>
+                <option value="PM10">PM10</option>
+                <option value="NO2">NO₂</option>
+                <option value="SO2">SO₂</option>
+                <option value="CO">CO</option>
+                <option value="O3">O₃</option>
+              </select>
+            </label>
+            <label>Estación (opcional) <select id="cmpEstacion"></select></label>
+            <div class="fila-dos">
+              <label>Desde <input id="cmpInicio" type="date" /></label>
+              <label>Hasta <input id="cmpFin" type="date" /></label>
+            </div>
+            <label>Granularidad
+              <select id="cmpGranularidad">
+                <option value="dia">Día</option>
+                <option value="semana">Semana</option>
+                <option value="mes">Mes</option>
+                <option value="anio">Año</option>
+              </select>
+            </label>
+            <button id="btnComparar" class="btn primario ancho" type="button">Comparar</button>
+            <p id="cmpMsg" class="ayuda" role="alert"></p>
+            <div id="cmpVariacion" class="kpi-variacion"></div>
+            <canvas id="cmpCanvas" class="chart" height="240"></canvas>
+          </div>
+          <div>
+            <h3>Correlación meteorológica</h3>
+            <label>Contaminante
+              <select id="corContaminante">
+                <option value="PM2.5">PM2.5</option>
+                <option value="PM10">PM10</option>
+                <option value="NO2">NO₂</option>
+                <option value="SO2">SO₂</option>
+                <option value="CO">CO</option>
+                <option value="O3">O₃</option>
+              </select>
+            </label>
+            <label>Estación (opcional) <select id="corEstacion"></select></label>
+            <div class="fila-dos">
+              <label>Desde <input id="corInicio" type="date" /></label>
+              <label>Hasta <input id="corFin" type="date" /></label>
+            </div>
+            <button id="btnCorrelacion" class="btn primario ancho" type="button">Calcular correlación</button>
+            <p id="corMsg" class="ayuda" role="alert"></p>
+            <canvas id="corCanvas" class="chart" height="240"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- USUARIOS Y UMBRALES -->
+      <section class="modal-panel oculto" data-panel="usuarios">
+        <div class="gestion-grid">
+          <div>
+            <h3 id="usrFormTitulo">Nuevo usuario</h3>
+            <label>Nombre completo <input id="usrNombre" maxlength="150" /></label>
+            <label>Correo <input id="usrEmail" type="email" /></label>
+            <label>Contraseña <input id="usrPassword" type="password" minlength="8" placeholder="Mínimo 8 caracteres" /></label>
+            <label>Rol
+              <select id="usrRol">
+                <option value="administrador">Administrador</option>
+                <option value="tecnico_ambiental">Técnico ambiental</option>
+                <option value="analista_ambiental">Analista ambiental</option>
+                <option value="usuario_consulta">Usuario de consulta</option>
+              </select>
+            </label>
+            <div class="fila-acciones">
+              <button id="btnUsrGuardar" class="btn primario" type="button">Guardar</button>
+              <button id="btnUsrLimpiar" class="btn" type="button">Limpiar</button>
+            </div>
+            <p id="usrMsg" class="ayuda" role="alert"></p>
+          </div>
+          <div>
+            <h3>Usuarios registrados</h3>
+            <div id="usrLista" class="lista-gestion"></div>
+          </div>
+        </div>
+
+        <h3 class="separador">Umbrales por contaminante</h3>
+        <div id="umbralesTabla" class="tabla-scroll"></div>
+        <p id="umbralMsg" class="ayuda" role="alert"></p>
+      </section>
+    </div>
+  </div>
+
+  <div id="dibujoBar" class="dibujo-bar oculto" role="status">
+    <span id="dibujoTexto">Dibujando zona…</span>
+    <button id="btnDibujoTerminar" class="btn primario" type="button">Terminar</button>
+    <button id="btnDibujoCancelar" class="btn" type="button">Cancelar</button>
   </div>
 
   <noscript>Activa JavaScript para usar AireMon.</noscript>
