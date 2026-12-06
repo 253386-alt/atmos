@@ -6,6 +6,11 @@ from typing import Union
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# Valores por defecto de desarrollo (detectados para avisar en arranque)
+_DEV_DB_PASSWORD = "atmosmap_dev_2026"
+_DEV_JWT_SECRET = "cambia_este_secreto_en_produccion_por_64_chars_hex"
+
+
 class Settings(BaseSettings):
     """Parámetros de entorno de la aplicación."""
 
@@ -14,10 +19,10 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
 
     DATABASE_URL: str = (
-        "postgresql+asyncpg://atmosmap_user:atmosmap_dev_2026@localhost:5432/atmosmap"
+        f"postgresql+asyncpg://atmosmap_user:{_DEV_DB_PASSWORD}@localhost:5432/atmosmap"
     )
 
-    JWT_SECRET: str = "cambia_este_secreto_en_produccion_por_64_chars_hex"
+    JWT_SECRET: str = _DEV_JWT_SECRET
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 480
 
@@ -42,6 +47,16 @@ class Settings(BaseSettings):
                 if origin.strip()
             ]
         return list(self.CORS_ORIGINS)
+
+    @property
+    def is_dev_database_password(self) -> bool:
+        """True si DATABASE_URL usa la contraseña de desarrollo por defecto."""
+        return _DEV_DB_PASSWORD in self.DATABASE_URL
+
+    @property
+    def is_dev_jwt_secret(self) -> bool:
+        """True si JWT_SECRET es el valor de desarrollo por defecto o muy corto."""
+        return self.JWT_SECRET == _DEV_JWT_SECRET or len(self.JWT_SECRET) < 32
 
 
 @lru_cache
