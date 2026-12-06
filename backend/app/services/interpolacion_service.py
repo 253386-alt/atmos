@@ -147,7 +147,7 @@ def _generar_rejilla(
 
     if not puntos:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="No se pudieron generar puntos de rejilla dentro de la zona especificada.",
         )
 
@@ -214,7 +214,7 @@ async def ejecutar_interpolacion_desde_bd(
 
     if len(por_estacion) < 3:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 f"Datos insuficientes para interpolar: se requieren al menos 3 estaciones "
                 f"activas con lecturas en la ventana temporal (se encontraron {len(por_estacion)})."
