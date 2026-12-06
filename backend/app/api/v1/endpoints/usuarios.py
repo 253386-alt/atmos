@@ -3,7 +3,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -13,6 +13,27 @@ from app.schemas.common import MessageResponse
 from app.schemas.usuario import UsuarioCreate, UsuarioOut, UsuarioUpdate
 
 router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
+
+
+async def _contar_admins_activos(
+    db: AsyncSession, excluir_id: uuid.UUID | None = None
+) -> int:
+    """Cuenta los usuarios activos con rol administrador, opcionalmente excluyendo uno."""
+    stmt = (
+        select(func.count())
+        .select_from(Usuario)
+        .join(Rol, Usuario.rol_id == Rol.id)
+        .where(Rol.nombre == "administrador", Usuario.activo.is_(True))
+    )
+    if excluir_id is not None:
+        stmt = stmt.where(Usuario.id != excluir_id)
+    return int((await db.execute(stmt)).scalar_one())
+
+
+async def _nombre_rol(db: AsyncSession, rol_id: int) -> str:
+    """Obtiene el nombre del rol a partir de su identificador."""
+    res = await db.execute(select(Rol.nombre).where(Rol.id == rol_id))
+    return str(res.scalar_one())
 
 
 @router.get("", response_model=list[UsuarioOut])
@@ -78,6 +99,23 @@ async def actualizar_usuario(
             detail="Usuario no encontrado.",
         )
 
+    rol_actual = await _nombre_rol(db, usuario.rol_id)
+    nuevo_activo = usuario.activo if payload.activo is None else payload.activo
+    nuevo_rol = rol_actual if payload.rol is None else payload.rol
+
+    if rol_actual == "administrador" and usuario.activo:
+        deja_de_ser_admin_activo = (not nuevo_activo) or (nuevo_rol != "administrador")
+        if deja_de_ser_admin_activo:
+            otros_admins = await _contar_admins_activos(db, excluir_id=usuario.id)
+            if otros_admins == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "No se puede desactivar ni cambiar de rol al último "
+                        "administrador activo."
+                    ),
+                )
+
     if payload.email is not None:
         email_norm = payload.email.lower().strip()
         dup = await db.execute(
@@ -134,6 +172,14 @@ async def desactivar_usuario(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Usuario no encontrado.",
         )
+
+    if usuario.activo and await _nombre_rol(db, usuario.rol_id) == "administrador":
+        otros_admins = await _contar_admins_activos(db, excluir_id=usuario.id)
+        if otros_admins == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No se puede desactivar al último administrador activo.",
+            )
 
     usuario.activo = False
     await db.commit()
