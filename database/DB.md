@@ -108,6 +108,25 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
    - Contraseña inicial de desarrollo: `AdminAtmos2026!` (cambiar tras el primer despliegue en AWS).
 3. Umbrales iniciales de referencia para los **6 contaminantes** (`PM2.5`, `PM10`, `NO2`, `SO2`, `CO`, `O3`).
 
+### 3.1 Datos de Demostración Opcionales (`database/seed_demo.sql`)
+Para facilitar la demo y la carga masiva del CSV de ejemplo (`database/sample_data/mediciones_ejemplo.csv`), existe un script opcional **idempotente** que inserta:
+- 3 estaciones con códigos `EST-01`, `EST-02`, `EST-03` (coordenadas CDMX).
+- Mediciones de contaminantes que coinciden exactamente con el CSV de ejemplo.
+- Variables meteorológicas de muestra (temperatura, viento, dirección cardinal).
+
+**Uso local con Docker Compose:**
+```bash
+docker compose up -d db        # la primera vez crea el volumen y corre 01_init, 02_seed, 03_seed_demo
+docker compose up -d backend   # backend listo en http://localhost:8000
+```
+
+> **Importante:** Los scripts en `/docker-entrypoint-initdb.d/` **solo se ejecutan en un volumen nuevo**. Si ya existe un volumen `postgres_data` (ej. de un `docker compose up` previo), los seeds **no vuelven a correr**. Para re-sembrar desde cero:
+> ```bash
+> docker compose down -v       # elimina el volumen y los datos
+> docker compose up -d db      # vuelve a ejecutar init.sql, seed.sql y seed_demo.sql
+> ```
+> En producción (AWS RDS) **no** se usa `seed_demo.sql`; se ejecuta solo `init.sql` y `seed.sql`.
+
 ---
 
 ## 4. Guía de Despliegue en AWS RDS (Para Ryoko — Video de Despliegue)

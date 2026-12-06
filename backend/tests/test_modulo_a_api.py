@@ -124,3 +124,29 @@ async def test_flujo_completo_modulo_a() -> None:
             f"/api/v1/mediciones/contaminantes/{med_id}", headers=headers
         )
         assert del_med.status_code == 200
+
+        # 10. Intentar desactivar al último administrador (debe fallar con 400)
+        me = await client.get("/api/v1/auth/perfil", headers=headers)
+        admin_id = me.json()["id"]
+        patch_self = await client.patch(
+            f"/api/v1/usuarios/{admin_id}",
+            headers=headers,
+            json={"activo": False},
+        )
+        assert patch_self.status_code == 400
+        assert "último administrador activo" in patch_self.json()["detail"]
+
+        delete_self = await client.delete(
+            f"/api/v1/usuarios/{admin_id}", headers=headers
+        )
+        assert delete_self.status_code == 400
+        assert "último administrador activo" in delete_self.json()["detail"]
+
+        # 11. Intentar cambiar rol del último administrador (debe fallar con 400)
+        patch_rol = await client.patch(
+            f"/api/v1/usuarios/{admin_id}",
+            headers=headers,
+            json={"rol": "tecnico_ambiental"},
+        )
+        assert patch_rol.status_code == 400
+        assert "último administrador activo" in patch_rol.json()["detail"]
