@@ -19,25 +19,23 @@ services:
       timeout: 5s
       retries: 5
 
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: atmosmap_api
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-atmosmap_user}:${POSTGRES_PASSWORD:-atmosmap_dev_2026}@db:5432/${POSTGRES_DB:-atmosmap}
-      JWT_SECRET: ${JWT_SECRET:-dev_jwt_secret_atmosmap_2026_cambia_en_produccion}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
-      UPLOAD_DIR: /app/uploads
-    ports:
-      - "8000:8000"
-    volumes:
-      - backend_uploads:/app/uploads
-    depends_on:
-      db:
-        condition: service_healthy
+  # Descomentar cuando exista backend/Dockerfile y backend/requirements.txt
+  # backend:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   container_name: atmosmap_api
+  #   restart: unless-stopped
+  #   env_file:
+  #     - .env
+  #   ports:
+  #     - "127.0.0.1:8000:8000"
+  #   volumes:
+  #     - backend_uploads:/app/uploads
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
 
 volumes:
   postgres_data:
-  backend_uploads:
+  # backend_uploads:

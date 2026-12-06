@@ -1,4 +1,4 @@
-# FRONTEND.md — Interfaz Web 2D/3D y Reportes (JavaScript + Leaflet + Three.js)
+# FRONTEND.md — Interfaz Web, Modelado 3D y Reportes (React + Deck.gl)
 
 **Responsable:** Sebas  
 **Requerimientos cubiertos:** `RF-01.4/01.5`, `RF-02`, `RF-03.7`, `RF-04.9` (edición), `RF-05.7` (visualización), `RF-06` (visualización/exportación), `RF-07.4/07.7`, `RF-09`  
@@ -7,301 +7,109 @@
 
 ---
 
-## 1. Stack Tecnológico Real
-
-La interfaz **no usa React ni Deck.gl**. Es una aplicación de **JavaScript vanilla con módulos ES**, empaquetada por **Vite**, que consume la API FastAPI de AtmosMap.
-
-| Área | Tecnología | Uso |
-| :--- | :--- | :--- |
-| Build y servidor | **Vite 5** | `npm run dev`, build a `/dist`, variables `VITE_*` |
-| Lenguaje | **JavaScript ES2022** (módulos, sin TypeScript) | `src/*.js` |
-| Mapa 2D | **Leaflet 1.9** | Estaciones, puntos, zonas GeoJSON, interpolación en canvas y editor de polígonos |
-| Terreno 3D | **Three.js 0.160** + `OrbitControls` | Malla del DEM, textura hipsométrica y estaciones elevadas |
-| DEM | **GeoTIFF 3.x** + parser propio | `.asc`, matriz CSV/TXT y `.tif/.tiff` (Terrarium PNG desde la API) |
-| Gráficas | **Canvas 2D** propio (`src/analytics.js`) | Series temporales y dispersión de correlación, sin dependencias |
-| Reportes | **jsPDF** + **html2canvas** | PDF A4 y PNG del mapa |
-| Pruebas | **node:test** | `tests/core.test.mjs` |
-| Estilos | **CSS propio** con variables | `src/style.css`, diseño responsive |
-
-> El **Video 3C** (compilación y despliegue) queda fuera de esta entrega por acuerdo.
+## 1. Stack Tecnológico y Dependencias (`package.json`)
+* **Core:** `react`, `react-dom`, `typescript`, `vite`
+* **Estilos e Iconos:** `tailwindcss`, `lucide-react`
+* **Estado y Peticiones:** `zustand`, `@tanstack/react-query`, `axios`
+* **Mapas y Renderizado 3D:** `maplibre-gl`, `react-map-gl`, `@deck.gl/core`, `@deck.gl/react`, `@deck.gl/layers`, `@deck.gl/geo-layers`, `@deck.gl/aggregation-layers`
+* **Dibujo de Polígonos (`RF-01.5`):** `@mapbox/mapbox-gl-draw` (compatible con MapLibre GL) o editor interactivo de vértices sobre `EditableGeoJsonLayer`
+* **Gráficas y Exportación:** `recharts`, `jspdf`, `jspdf-autotable`, `html2canvas`
 
 ---
 
-## 2. Arquitectura de Carpetas
-
+## 2. Arquitectura de Carpetas (`frontend/src/`)
 ```text
-frontend/
-├── index.html                 # Shell de la app: panel, mapa 2D, visor 3D y modal de gestión
-├── amplify.yml                # Build de AWS Amplify (npm ci, test, build)
-├── .env.example               # VITE_API_URL de ejemplo
-├── mock-api/
-│   └── server.mjs             # API simulada sin dependencias (auth, CRUD, analítica y DEM)
-├── public/
-│   └── ejemplos/dem-ejemplo.asc
-├── src/
-│   ├── main.js                # Arranque, estado global, carga API/demo, eventos y exportaciones
-│   ├── api.js                 # Cliente fetch: sesión JWT, CRUD, interpolación, analítica y DEM
-│   ├── map.js                 # Leaflet: capas, popups, zonas y editor de vértices
-│   ├── viewer3d.js            # Three.js: terreno, superficie interpolada y estaciones
-│   ├── terrain.js             # Parseo de DEM (.asc, CSV, GeoTIFF) y utilidades de elevación
-│   ├── interpolation.js       # IDW local, malla→canvas y mapa de calor
-│   ├── colors.js              # Umbrales, unidades, niveles, leyenda y formato numérico
-│   ├── demo.js                # Datos de demostración de San Cristóbal de las Casas
-│   ├── analytics.js           # Series temporales, dispersión y coeficiente de Pearson
-│   ├── gestion.js             # Modal de gestión por rol (CRUD + analítica + umbrales)
-│   ├── report.js              # PDF/PNG: contaminante, estación y zonas críticas
-│   └── style.css              # Tema visual, layout responsive y estilos del modal
-└── tests/
-    └── core.test.mjs          # 22 pruebas de terreno, interpolación, colores y analítica
-```
-
-No hay router ni store externo: `main.js` mantiene un objeto `st` con el estado de la
-sesión, catálogos, umbrales, malla interpolada y DEM. El modal de gestión trabaja sobre
-ese mismo estado mediante callbacks (`recargarEstaciones`, `recargarZonas`,
-`recargarUmbrales`).
-
----
-
-## 3. Funcionalidades Implementadas
-
-### 3.1 Mapa 2D y capas (`src/map.js`)
-- Estaciones con color según el nivel del contaminante activo y popup con valor y unidad.
-- Puntos geográficos de referencia (`GET /puntos-geograficos`).
-- Zonas de estudio como polígonos GeoJSON (`GET /zonas`).
-- Superficie interpolada y mapa de calor dibujados en `<canvas>` sobre el mapa.
-- Puntos críticos animados sobre el umbral crítico (`GET /analitica/zonas-criticas`).
-- Panes propios de Leaflet (`interpPane`, `calorPane`, `dibujoPane`) para controlar el orden.
-
-### 3.2 Editor de zonas de estudio (`RF-01.5`)
-El botón **Dibujar en el mapa** del modal de gestión activa un modo de edición:
-1. Cada clic sobre el mapa agrega un vértice; se necesitan al menos 3.
-2. Los vértices se pueden arrastrar y se eliminan con clic derecho.
-3. **Terminar** valida el anillo y vuelve al modal con el GeoJSON listo.
-4. **Guardar** crea (`POST /zonas`) o actualiza (`PUT /zonas/{id}`) la zona.
-5. **Eliminar** borra la zona (`DELETE /zonas/{id}`).
-
-El GeoJSON se envía como `{"type":"Polygon","coordinates":[[[lon,lat],...]]}` con el
-primer punto repetido al final, tal como exige el backend.
-
-### 3.3 Gestión de datos por rol (`src/gestion.js`)
-El botón **Gestión** de la barra superior abre un modal con pestañas filtradas por el rol
-del JWT. La matriz aplicada es:
-
-| Pestaña | administrador | tecnico_ambiental | analista_ambiental | usuario_consulta |
-| :--- | :---: | :---: | :---: | :---: |
-| Estaciones | ✅ | ✅ | — | — |
-| Mediciones | ✅ | ✅ | — | — |
-| Zonas | ✅ | — | ✅ | — |
-| Analítica | ✅ | ✅ | ✅ | ✅ |
-| Usuarios y umbrales | ✅ | — | — | — |
-| Subir DEM al servidor | ✅ | — | ✅ | — |
-
-- **Estaciones:** alta y edición con código, nombre, descripción, ubicación, lat/lon,
-  elevación y zona; activar/desactivar con `PATCH /estaciones/{id}/estado`.
-- **Mediciones:** captura manual con unidad automática (`ug/m3` salvo CO → `ppm`) e
-  importación CSV/Excel por `POST /mediciones/importar`; se muestran los errores por fila.
-- **Zonas:** alta, edición, redibujado y borrado (ver 3.2).
-- **Analítica:** comparativa temporal (`GET /analitica/comparar`) con variación porcentual
-  y correlación contaminante–meteorología (`GET /analitica/correlacion-meteo`) con `r` de
-  Pearson, fuerza y sentido.
-- **Usuarios y umbrales:** CRUD de usuarios (`GET/POST/PATCH/DELETE /usuarios`) y edición
-  de los cinco valores de umbral por contaminante (`PATCH /umbrales/{contaminante}`).
-  Se valida `mínimo ≤ moderado < alto < crítico ≤ máximo` antes de enviar.
-- **DEM:** subida multipart al backend (`POST /dem/subir`) solo para administrador y
-  analista; luego se recarga la lista con `GET /dem`.
-
-Los roles no autorizados ni siquiera ven la pestaña; además el backend vuelve a validar
-el JWT y el rol en cada endpoint de escritura.
-
-### 3.4 Terreno 3D (`RF-02`)
-- `viewer3d.js` construye una malla con la elevación del DEM y la pinta con textura
-  hipsométrica; la superficie interpolada se aplica como textura compuesta.
-- Controles: rotar, zoom, desplazar, exageración vertical (0.2×–4×) y recentrado.
-- Estaciones elevadas sobre el terreno y marcadores de puntos críticos.
-- Si el DEM del servidor falla, se usa el terreno de ejemplo o el archivo local.
-
-### 3.5 Reportes (`RF-06.9`, `RF-09`)
-- **Mapa PNG** y **Mapa PDF** con título, subtítulo, leyenda y atribución.
-- **3D PNG** del canvas de Three.js.
-- **Reporte por contaminante:** estadísticas, gráfica, tabla de estaciones y mapa.
-- **Reporte por estación:** resumen por contaminante, serie de tiempo, últimos registros y
-  **tabla de meteorología reciente** (temperatura, viento y dirección) cuando la API la envía.
-- **Reporte de zonas críticas:** KPIs, ranking de estaciones y puntos críticos.
-
----
-
-## 4. Ejecutar y Probar
-
-```bash
-npm install
-cp .env.example .env     # opcional: define VITE_API_URL
-npm run dev              # http://localhost:5173
-npm run test             # 22 pruebas con node:test
-npm run build            # genera /dist
-npm run preview          # sirve /dist localmente
-```
-
-Sin `VITE_API_URL` la app arranca en **modo demostración**: 8 estaciones simuladas,
-umbrales del backend y un DEM sintético que cubre toda el área de estudio. Con
-`VITE_API_URL` definida se muestra el formulario de inicio de sesión.
-
-### 4.1 Mock local (sin Docker)
-
-`mock-api/server.mjs` replica los contratos reales y ahora soporta escrituras, RBAC y
-analítica. No requiere dependencias:
-
-```bash
-node mock-api/server.mjs                    # http://localhost:5055/api/v1
-VITE_API_URL=http://localhost:5055 npm run dev
-```
-
-Credenciales del mock (cualquier contraseña de 8+ caracteres):
-
-| Correo | Rol |
-| :--- | :--- |
-| `admin@atmosmap.org` | `administrador` |
-| `tecnico@atmosmap.org` | `tecnico_ambiental` |
-| `analista@atmosmap.org` | `analista_ambiental` |
-| `consulta@atmosmap.org` | `usuario_consulta` |
-
-Endpoints simulados: login/logout/me, estaciones (GET/POST/PUT/PATCH estado), zonas
-(GET/POST/PUT/PATCH/DELETE), mediciones (GET/POST/importar), usuarios (GET/POST/PATCH/DELETE),
-umbrales (GET/PATCH), DEM (GET/subir), interpolación, zonas críticas, comparativa y
-correlación meteorológica. El estado vive en memoria y se reinicia al detener el proceso.
-
-> `mock-api/` es solo para desarrollo y pruebas; no forma parte del build de producción.
-
----
-
-## 5. Conexión con el Backend Real
-
-`VITE_API_URL` acepta cualquiera de estos formatos:
-
-| Valor | Base usada |
-| :--- | :--- |
-| `https://host` | `https://host/api/v1` |
-| `https://host/api` | `https://host/api/v1` |
-| `https://host/api/v1` | se usa tal cual |
-
-La sesión se guarda en `localStorage` (`atmosmap.token`). Si el backend responde `401`,
-la app limpia la sesión y vuelve a la vista de demostración.
-
-### 5.1 Endpoints consumidos
-
-| Método | Endpoint | Uso en la interfaz |
-| :--- | :--- | :--- |
-| `POST` | `/auth/login` | Inicio de sesión (JWT) |
-| `GET` | `/auth/me` | Validar sesión al recargar |
-| `GET` | `/estaciones?activa=true` | Estaciones activas del mapa y 3D |
-| `GET` | `/estaciones` | Todas las estaciones (gestión, incluidas inactivas) |
-| `POST` / `PUT` | `/estaciones` · `/estaciones/{id}` | Alta y edición de estaciones |
-| `PATCH` | `/estaciones/{id}/estado` | Activar/desactivar sin borrar historial |
-| `GET` | `/estaciones/{id}/historial` | Reporte por estación y meteorología |
-| `GET` | `/puntos-geograficos` | Capa de puntos de referencia |
-| `GET` / `POST` / `PUT` / `DELETE` | `/zonas` | Zonas de estudio (GeoJSON Polygon) |
-| `GET` | `/umbrales` | Escalas de color configurables |
-| `PATCH` | `/umbrales/{contaminante}` | Edición de umbrales (admin) |
-| `GET` | `/dem` | Lista de DEM del servidor (heightmap + textura) |
-| `POST` | `/dem/subir` | Subida multipart de DEM al servidor |
-| `GET` | `/mediciones/contaminantes` | Mediciones reales por estación |
-| `POST` | `/mediciones/contaminantes` | Captura manual de mediciones |
-| `POST` | `/mediciones/importar` | Importación CSV/Excel (multipart `file`) |
-| `POST` | `/mapas/interpolar` | Superficie interpolada (IDW/Kriging) |
-| `GET` | `/analitica/zonas-criticas` | Ranking y puntos críticos |
-| `GET` | `/analitica/comparar` | Comparativa temporal con variación |
-| `GET` | `/analitica/correlacion-meteo` | Pares contaminante–meteorología |
-| `GET` / `POST` / `PATCH` / `DELETE` | `/usuarios` | Gestión de usuarios (admin) |
-
-Todas las peticiones (excepto login y logout) envían
-`Authorization: Bearer <access_token>`. El adaptador en `src/api.js` normaliza nombres de
-campos (`latitud`/`lon`, `elevacion_msnm`, `fecha_hora`, etc.) y acepta tanto la superficie
-de interpolación punto a punto del backend como una malla `{rows, cols, bbox, values}`.
-
-### 5.2 Unidades aceptadas por el backend
-
-`POST /mediciones/contaminantes` solo acepta `unidad` igual a **`ug/m3`** o **`ppm`**.
-La interfaz la selecciona automáticamente: CO → `ppm`, resto → `ug/m3`
-(`unidadBackend()` en `src/colors.js`). Para mostrar se usa `unidadBonita()`
-(`µg/m³`, `ppm`).
-
-### 5.3 DEM del servidor
-
-Los DEM del backend se publican como *heightmap* Terrarium (RGB) más una textura
-opcional. El cliente descarga ambos, decodifica las elevaciones con `elevation_decoder`
-y construye la malla 3D y el sombreado. Si la descarga falla, se usa el terreno de
-ejemplo o un archivo local.
-
----
-
-## 6. CORS y Despliegue en AWS Amplify
-
-### 6.1 Variables de entorno
-
-En **AWS Amplify → App settings → Environment variables**:
-
-| Variable | Valor |
-| :--- | :--- |
-| `VITE_API_URL` | `https://api-tu-dominio.com` (siempre HTTPS) |
-
-`amplify.yml` ejecuta `npm ci`, `npm test` y `npm run build`, y publica `dist/`.
-
-### 6.2 CORS del backend
-
-El backend lee `CORS_ORIGINS` (lista separada por comas). Por defecto solo permite
-`http://localhost:5173` y `http://127.0.0.1:5173`. Para Amplify hay que añadir el dominio
-del frontend, por ejemplo:
-
-```env
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://main.d1a2b3c4d5e6f7.amplifyapp.com
-```
-
-Buenas prácticas:
-- Incluir el dominio exacto de Amplify (sin `/` final) y los dominios de rama que se usen.
-- No usar `*` en producción junto con credenciales.
-- Permitir los métodos `GET, POST, PUT, PATCH, DELETE, OPTIONS` y la cabecera
-  `Authorization` (el cliente envía JWT).
-- Reiniciar el backend tras cambiar `CORS_ORIGINS`.
-- Si se usa un dominio propio, agregarlo también a `CORS_ORIGINS`.
-
-### 6.3 Alternativa S3 + CloudFront
-
-```bash
-VITE_API_URL=https://tu-api npm run build
-aws s3 sync dist/ s3://NOMBRE-BUCKET --delete
-aws cloudfront create-invalidation --distribution-id ID --paths "/*"
+frontend/src/
+├── api/
+│   ├── client.ts                 # Instancia Axios con interceptor JWT (VITE_API_URL en HTTPS)
+│   ├── authApi.ts                # Login, perfil, logout y gestión de usuarios
+│   ├── estacionesApi.ts          # CRUD estaciones, historial, mediciones y umbrales
+│   └── geoespacialApi.ts         # Zonas, puntos geo, DEM, interpolación IDW/Kriging y analítica
+├── store/
+│   └── useAppStore.ts            # Sesión JWT, rol, contaminante activo, fecha, DEM activo, 2D/3D
+├── components/
+│   ├── layout/                   # Navbar, Sidebar dinámico por rol, ProtectedRoute
+│   ├── map3d/
+│   │   ├── VisorTerreno3D.tsx    # Escena MapLibre + Deck.gl con TerrainLayer (PNG + bounds)
+│   │   ├── EditorPoligonoZona.tsx# Herramienta para delimitar/editar zonas de estudio (RF-01.5)
+│   │   ├── LeyendaMapa.tsx       # Escala de colores + distinción visual Medido vs. Estimado
+│   │   └── ControlesMapa.tsx     # Contaminante, fecha/hora, IDW vs. Kriging, exageración Z, 2D/3D
+│   ├── forms/
+│   │   ├── FormEstacion.tsx      # Registro/edición de estación con selector de punto en mapa
+│   │   ├── FormMedicion.tsx      # Captura manual y edición/corrección de contaminantes y meteo
+│   │   └── ImportadorArchivo.tsx # Carga CSV/Excel (mediciones/puntos) y DEM (.tif/.asc)
+│   ├── analytics/
+│   │   ├── PanelZonasCriticas.tsx # KPIs (mín, máx, promedio), ranking estaciones y alertas
+│   │   ├── GraficaComparativa.tsx # Comparación temporal entre fechas (Recharts)
+│   │   └── GraficaCorrelacionMeteo.tsx # Relación temperatura/viento vs. concentración (RF-05.7)
+│   └── reports/
+│       └── ExportadorReporte.tsx  # PNG del mapa 3D y PDFs (contaminante, estación, zonas críticas)
+└── pages/
+    ├── LoginPage.tsx
+    ├── DashboardMapaPage.tsx     # Vista principal 2D/3D + interpolación + zonas de estudio
+    ├── EstacionesPage.tsx        # CRUD estaciones e historial
+    ├── CargaDatosPage.tsx        # Formularios, corrección de registros e importación masiva
+    ├── AnaliticaPage.tsx         # Comparativas, correlación meteorológica y reportes PDF
+    └── UsuariosPage.tsx          # Gestión de usuarios y umbrales configurables (Admin)
 ```
 
 ---
 
-## 7. Umbrales de Color
+## 3. Reglas de Visualización Geoespacial y 3D (`RF-02`, `RF-06`)
 
-Coinciden con `database/seed.sql` del backend y se pueden reemplazar en tiempo de
-ejecución desde `GET /umbrales` o editar desde la pestaña **Usuarios y umbrales**:
+### 3.1 Renderizado 3D del Terreno con `TerrainLayer` (`VisorTerreno3D.tsx`)
+1. Combinar `MapLibre GL JS` con `DeckGL` (`controller={true}`) habilitando rotación (`bearing`), inclinación (`pitch` de `0°` a `75°`), zoom y desplazamiento fluido.
+2. **Carga de DEM (`RF-02.1` – `RF-02.5`):**
+   * Al seleccionar un DEM de `GET /api/v1/dem`, usar `TerrainLayer` en **modo imagen única** con las URLs entregadas por el backend:
+     ```ts
+     new TerrainLayer({
+       id: `dem-${dem.id}`,
+       elevationData: `${API_ORIGIN}${dem.heightmap_url}`,
+       texture: dem.texture_url ? `${API_ORIGIN}${dem.texture_url}` : undefined,
+       bounds: dem.bounds, // [minLon, minLat, maxLon, maxLat]
+       elevationDecoder: {
+         rScaler: 256 * exageracionZ,
+         gScaler: 1 * exageracionZ,
+         bScaler: (1 / 256) * exageracionZ,
+         offset: -32768 * exageracionZ,
+       },
+     })
+     ```
+   * Cuando `exageracionZ` ($1\times$ a $3\times$) cambia, multiplicar también `elevacion_msnm * exageracionZ` en la posición `Z` de las estaciones y celdas interpoladas para que permanezcan exactamente apoyadas sobre la superficie 3D.
 
-| Contaminante | Moderado | Alto | Crítico |
-| :--- | ---: | ---: | ---: |
-| PM2.5 (µg/m³) | 12 | 35.5 | 55.5 |
-| PM10 (µg/m³) | 54 | 155 | 255 |
-| NO₂ (µg/m³) | 40 | 100 | 200 |
-| SO₂ (µg/m³) | 40 | 125 | 350 |
-| CO (ppm) | 4.5 | 9.5 | 15.5 |
-| O₃ (µg/m³) | 100 | 160 | 240 |
-
-Cada contaminante tiene 4 niveles: **Bueno**, **Moderado**, **Alto** y **Crítico**, más
-el estado **Sin dato**.
+### 3.2 Capas Superpuestas y Distinción Medido vs. Estimado (`RF-06.3` – `RF-06.8`)
+1. **Capa de Interpolación (`GridCellLayer` o `PolygonLayer` con elevación):**
+   * Pinta `"superficie_interpolada"` (`"tipo_dato": "estimado"`) con el `color_hex` del umbral y opacidad `0.60` para dejar ver el relieve debajo.
+2. **Capa de Mapas de Calor (`HeatmapLayer` — `RF-07.4`):**
+   * Activable/desactivable para resaltar focos críticos sobre el mapa 2D/3D.
+3. **Capa de Estaciones (`ColumnLayer` / `ScatterplotLayer` — `RF-02.6`, `RF-03.7`):**
+   * Dibuja `"mediciones_reales"` (`"tipo_dato": "medido"`) con marcadores sólidos de borde blanco de alto contraste, `Tooltip` detallado (`valor`, `unidad`, `tipo_dato: "MEDIDO"`, estación) y etiqueta clara.
+   * `LeyendaMapa.tsx` debe mostrar explícitamente la diferencia entre **Dato Medido (estación real)** y **Dato Estimado (superficie IDW/Kriging)**.
 
 ---
 
-## 8. Pruebas y Verificación
+## 4. Vistas por Perfil de Usuario (`RF-10.3`)
+El menú lateral se adapta dinámicamente al `rol` del JWT:
+* **`administrador`:** Acceso total (Mapa 3D/Zonas, Estaciones, Carga/Edición de Datos, Analítica/Reportes, Usuarios y Umbrales).
+* **`tecnico_ambiental`:** Mapa 3D, Estaciones (crear/editar/activar), Carga y Corrección de Mediciones (`RF-04.9`).
+* **`analista_ambiental`:** Mapa 3D (delimitar zonas `RF-01.5`, subir DEM, ejecutar IDW/Kriging), Analítica Temporal, Correlación Meteo y Reportes PDF.
+* **`usuario_consulta`:** Solo lectura de Mapas 2D/3D, KPIs de Zonas Críticas y descarga de Reportes.
 
-`npm test` ejecuta 22 pruebas sobre lógica pura (sin DOM):
+---
 
-- Parseo de DEM ESRI ASCII/CSV y relleno de NODATA.
-- Interpolación IDW, estadísticas de malla y estaciones fuera del DEM.
-- Umbrales, normalización de contaminantes y unidades (`unidadBonita`, `unidadBackend`).
-- Datos de demostración deterministas y bounding box.
-- Coeficiente de Pearson (correlación perfecta, inversa, nula y datos faltantes).
+## 5. Exportación de Mapas y Reportes (`RF-06.9`, `RF-07.7`, `RF-09`)
+* **Exportar Mapa PNG:** Activar `preserveDrawingBuffer: true` tanto en el mapa WebGL de MapLibre (`mapOptions`) como en `DeckGL` (`glOptions: { preserveDrawingBuffer: true }`) para evitar capturas en blanco con `canvas.toDataURL('image/png')`.
+* **Exportar Reportes PDF (`jsPDF` + `jspdf-autotable`):**
+  1. **Por Contaminante (`RF-09.1`):** encabezado con filtros, captura PNG del mapa 3D/2D, resumen estadístico y tabla de estaciones/estimaciones.
+  2. **Por Estación (`RF-09.2`):** ficha técnica (código, coordenadas, elevación), gráfica temporal (`html2canvas`) y tabla de contaminantes + meteorología.
+  3. **Zonas de Mayor Concentración (`RF-07.7`):** ranking de estaciones más contaminadas, puntos críticos que superan `nivel_critico` y tabla clasificada por umbral.
 
-La integración con el backend se verificó en navegador (Chromium + Playwright) contra el
-mock: login por rol, CRUD de estaciones, captura e importación de mediciones, dibujo y
-guardado de zonas, comparativa, correlación, usuarios y umbrales.
+---
+
+## 6. Guía de Despliegue en AWS Amplify (Para Sebas — Video de Despliegue)
+1. Confirmar que la rama `main` en GitHub tiene la carpeta `frontend/`.
+2. En **AWS Amplify** $\rightarrow$ *Create new app* $\rightarrow$ conectar el repositorio `RyuheiRG/AtmosMap`, rama `main`.
+3. Configurar *Monorepo root directory*: `frontend`, comando de build `npm run build`, carpeta de artefactos `dist`.
+4. Configurar **Rewrite/Redirect rule** en Amplify para SPA React (`</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json)$)([^.]+$)/>` $\rightarrow$ `/index.html`, código `200`).
+5. En **Environment variables**, definir `VITE_API_URL` con la URL **HTTPS** de Nginx/Let's Encrypt de Nafate (ej. `https://atmosmap-api.duckdns.org/api/v1`).
+6. Desplegar y probar en vivo: login, renderizado 3D del DEM, interpolación IDW/Kriging y descarga de un reporte PDF.

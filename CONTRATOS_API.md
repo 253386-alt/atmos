@@ -36,7 +36,7 @@ Códigos obligatorios: `400` (archivo/parámetro inválido), `401` (no autentica
 ### 3.1 Autenticación y Usuarios (`RF-10` — Ryoko)
 
 - **`POST /api/v1/auth/login`**
-  - Request: `{"email": "admin@atmosmap.org", "password": "..."}`
+  - Request: `{"email": "admin@atmosmap.local", "password": "..."}`
   - Response `200`:
     ```json
     {
@@ -45,7 +45,7 @@ Códigos obligatorios: `400` (archivo/parámetro inválido), `401` (no autentica
       "usuario": {
         "id": "uuid",
         "nombre_completo": "Administrador AtmosMap",
-        "email": "admin@atmosmap.org",
+        "email": "admin@atmosmap.local",
         "rol": "administrador",
         "activo": true
       }
