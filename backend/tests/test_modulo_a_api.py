@@ -126,7 +126,7 @@ async def test_flujo_completo_modulo_a() -> None:
         assert del_med.status_code == 200
 
         # 10. Intentar desactivar al último administrador (debe fallar con 400)
-        me = await client.get("/api/v1/auth/perfil", headers=headers)
+        me = await client.get("/api/v1/auth/me", headers=headers)
         admin_id = me.json()["id"]
         patch_self = await client.patch(
             f"/api/v1/usuarios/{admin_id}",

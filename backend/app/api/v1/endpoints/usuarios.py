@@ -159,12 +159,6 @@ async def desactivar_usuario(
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
     """Desactiva un usuario sin eliminar su historial de auditoría."""
-    if usuario_id == current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No puedes desactivar tu propia cuenta mientras tienes sesión activa.",
-        )
-
     result = await db.execute(select(Usuario).where(Usuario.id == usuario_id))
     usuario = result.scalar_one_or_none()
     if usuario is None:
@@ -180,6 +174,12 @@ async def desactivar_usuario(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="No se puede desactivar al último administrador activo.",
             )
+
+    if usuario_id == current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No puedes desactivar tu propia cuenta mientras tienes sesión activa.",
+        )
 
     usuario.activo = False
     await db.commit()

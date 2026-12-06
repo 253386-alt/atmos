@@ -52,7 +52,7 @@ async def actualizar_umbral(
 
     if not (r_min <= n_mod < n_alt < n_cri <= r_max):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 "Los umbrales deben cumplir el orden estricto: "
                 "rango_min_valido <= nivel_moderado < nivel_alto < nivel_critico <= rango_max_valido."

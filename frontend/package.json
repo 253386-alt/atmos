@@ -13,7 +13,7 @@
   "dependencies": {
     "geotiff": "^3.0.5",
     "html2canvas": "^1.4.1",
-    "jspdf": "^2.5.1",
+    "jspdf": "^4.2.1",
     "leaflet": "^1.9.4",
     "three": "^0.160.0"
   },
