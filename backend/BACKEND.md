@@ -125,8 +125,8 @@ Endpoint: `POST /api/v1/mapas/interpolar`
 
 ## 5. Guía de Despliegue en AWS EC2 con HTTPS (Responsable: Nafate)
 1. Lanzar instancia **AWS EC2** (Ubuntu Server 24.04 LTS, mínimo `t3.small` por NumPy/SciPy/Rasterio).
-2. En el *Security Group*, abrir puertos `22` (SSH), `80` (HTTP para redirección y Certbot) y `443` (HTTPS público). *No exponer `8000` públicamente en producción.*
-3. Configurar el dominio `atmosmap.ddns.net` en No-IP apuntando a la **IP elástica pública** de EC2 (no a la IP de Tailscale).
+2. En el *Security Group*, abrir puertos `80` (HTTP para redirección y Certbot) y `443` (HTTPS público) desde Internet, y `22` (SSH) **solo desde la IP del administrador**. *No exponer `8000` públicamente en producción.*
+3. Configurar el dominio `atmosmap.ddns.net` en No-IP apuntando a la **IP elástica pública** de EC2 (`100.30.69.210`); verificar con `Resolve-DnsName atmosmap.ddns.net` o `nslookup atmosmap.ddns.net`.
 4. Instalar Docker + Docker Compose, Nginx y Certbot:
    ```bash
    sudo apt update && sudo apt install -y docker.io docker-compose-v2 nginx certbot python3-certbot-nginx
@@ -149,4 +149,4 @@ Endpoint: `POST /api/v1/mapas/interpolar`
    sudo certbot --nginx -d atmosmap.ddns.net
    ```
 9. Validar en vivo `https://atmosmap.ddns.net/docs` y `https://atmosmap.ddns.net/api/v1/health`.
-10. Verificar que el dominio sea alcanzable desde Internet (IP pública o dominio con DNS). Una IP de Tailscale (`100.x.x.x`) o privada solo sirve para SSH, no para que Vercel consuma la API. En No-IP, `atmosmap.ddns.net` debe apuntar a la **IP elástica pública** de EC2 (verificar con `curl https://checkip.amazonaws.com`), no a la IP de Tailscale.
+10. Verificar conectividad pública: desde tu equipo, `curl -I http://atmosmap.ddns.net` debe responder (aunque sea `502` mientras el backend no esté listo). Si da *Could not connect*, revisar que Nginx esté activo (`sudo systemctl status nginx`) y que el Security Group permita `80` y `443` desde `0.0.0.0/0`. El puerto `22` debe quedar restringido a la IP del administrador.

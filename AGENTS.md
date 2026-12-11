@@ -99,7 +99,7 @@ Todas las carpetas del proyecto usan **minúsculas** para garantizar compatibili
    * El frontend renderiza el relieve con **Three.js** (`frontend/src/viewer3d.js`): descarga el heightmap, decodifica las elevaciones con `elevation_decoder`, construye una malla y aplica la superficie interpolada como textura. Se evita transferir mallas JSON masivas por red.
 6. **Seguridad de Producción y Mixed Content (HTTPS Obligatorio):**
    * Vercel sirve el frontend bajo `https://`. Queda estrictamente prohibido apuntar `VITE_API_URL` en producción a una URL `http://` sin TLS.
-   * El backend en AWS EC2 debe exponerse detrás de **Nginx + Let's Encrypt (Certbot)** por puerto `443` (`https://`), con un dominio público alcanzable desde Vercel (una IP privada o de Tailscale no es accesible desde Internet).
+   * El backend en AWS EC2 debe exponerse detrás de **Nginx + Let's Encrypt (Certbot)** por puerto `443` (`https://`), con un dominio público alcanzable desde Vercel (una IP privada no es accesible desde Internet).
 7. **Consistencia de Unidades:**
    * Material particulado ($\text{PM}_{2.5}$, $\text{PM}_{10}$): siempre $\mu\text{g/m}^3$ (`ug/m3`).
    * Gases ($\text{NO}_2$, $\text{SO}_2$, $\text{CO}$, $\text{O}_3$): `ug/m3` o `ppm` (especificado explícitamente en `unidad`). Los servicios de ingesta, umbralización e interpolación deben normalizar unidades a la unidad canónica configurada en `umbrales_configuracion` antes de comparar o interpolar.
