@@ -124,18 +124,22 @@ automáticamente (CO → `ppm`).
 1. En Vercel, importa el repositorio y define **Root Directory** = `frontend`
    (o deja la raíz del repo: el `vercel.json` incluido compila `frontend/`).
 2. Framework: **Vite** · Build: `npm run build` · Output: `dist` · Node.js: **22.x**.
+   Producción actual: `https://atmos-map-eight.vercel.app`.
    Desactiva **Deployment Protection → Vercel Authentication** en Production; si sigue
-   activo, `https://atmos-map-ryuheirgs-projects.vercel.app` redirige a login.
+   activo, el dominio redirige a login.
 3. Define la variable de entorno:
    - `VITE_API_URL=https://atmosmap.ddns.net/api/v1` (siempre HTTPS en producción).
 4. Configura CORS en el backend (`.env` / `CORS_ORIGINS`) incluyendo el dominio de Vercel,
    por ejemplo:
    ```env
-   CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://atmos-map-ryuheirgs-projects.vercel.app
+   CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://atmos-map-eight.vercel.app
    ```
    Para previews, usa `CORS_ORIGIN_REGEX=^https://atmos-map-[a-z0-9-]+\.vercel\.app$`.
    Deben permitirse `GET,POST,PUT,PATCH,DELETE,OPTIONS` y la cabecera `Authorization`.
 5. Redeploy del frontend tras cambiar `VITE_API_URL`; reinicia backend tras cambiar CORS.
+   Verificación rápida: el bundle desplegado **no** debe contener
+   `Define VITE_API_URL para conectar la API`; si aparece, el build se hizo sin la variable
+   y la app cae en modo demostración.
 
 `amplify.yml` se conserva solo como alternativa para AWS Amplify.
 

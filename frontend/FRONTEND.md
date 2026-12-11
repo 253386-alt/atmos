@@ -269,7 +269,7 @@ El backend lee `CORS_ORIGINS` (lista separada por comas) y, opcionalmente,
 del frontend, por ejemplo:
 
 ```env
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://atmos-map-ryuheirgs-projects.vercel.app
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://atmos-map-eight.vercel.app
 ```
 
 Si se usan *preview deployments* (URLs con hash o rama), se puede permitir el patrón sin

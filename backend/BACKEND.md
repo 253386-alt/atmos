@@ -135,7 +135,7 @@ Endpoint: `POST /api/v1/mapas/interpolar`
    ```env
    DATABASE_URL=postgresql+asyncpg://<user>:<pass>@<rds-endpoint>:5432/atmosmap?ssl=require
    JWT_SECRET=<openssl rand -hex 32>
-   CORS_ORIGINS=https://atmos-map-ryuheirgs-projects.vercel.app,http://localhost:5173
+   CORS_ORIGINS=https://atmos-map-eight.vercel.app,http://localhost:5173
    CORS_ORIGIN_REGEX=^https://atmos-map-[a-z0-9-]+\.vercel\.app$
    UPLOAD_DIR=/app/uploads
    ```
