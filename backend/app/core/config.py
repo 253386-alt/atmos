@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     CORS_ORIGINS: Union[str, list[str]] = (
         "http://localhost:5173,http://127.0.0.1:5173"
     )
+    # Expresión regular opcional para orígenes dinámicos (previews de Vercel).
+    # Ejemplo: ^https://mi-proyecto-[a-z0-9-]+\.vercel\.app$
+    CORS_ORIGIN_REGEX: str = ""
     UPLOAD_DIR: str = "/app/uploads"
 
     model_config = SettingsConfigDict(
@@ -47,6 +50,12 @@ class Settings(BaseSettings):
                 if origin.strip()
             ]
         return list(self.CORS_ORIGINS)
+
+    @property
+    def cors_origin_regex(self) -> str | None:
+        """Devuelve la regex de orígenes CORS o None si no está configurada."""
+        valor = self.CORS_ORIGIN_REGEX.strip()
+        return valor or None
 
     @property
     def is_dev_database_password(self) -> bool:

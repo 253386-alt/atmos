@@ -1,0 +1,20 @@
+# Secretos y entorno local
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Pruebas y archivos temporales
+tests/
+uploads/
+
+# Datos geoespaciales pesados
+*.tif
+*.tiff
+*.asc

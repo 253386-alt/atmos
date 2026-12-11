@@ -1,0 +1,44 @@
+# ============================================================================
+# AtmosMap - Despliegue de produccion (AWS EC2 + AWS RDS)
+# ----------------------------------------------------------------------------
+# Uso en la instancia EC2:
+#   1. Crear /opt/atmosmap/.env con DATABASE_URL (RDS), JWT_SECRET y CORS_ORIGINS.
+#   2. docker compose -f docker-compose.prod.yml up -d --build
+#
+# No levanta PostgreSQL local: la base de datos vive en AWS RDS.
+# La API queda escuchando solo en 127.0.0.1 para que Nginx + Certbot
+# publiquen HTTPS en el puerto 443 (evita exponer el puerto 8000 sin TLS).
+# ============================================================================
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: atmosmap_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - backend_uploads:/app/uploads
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  backend_uploads:
