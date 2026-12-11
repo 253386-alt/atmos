@@ -139,6 +139,9 @@ Endpoint: `POST /api/v1/mapas/interpolar`
    CORS_ORIGIN_REGEX=^https://atmos-map-[a-z0-9-]+\.vercel\.app$
    UPLOAD_DIR=/app/uploads
    ```
+   > Si la contraseña de RDS contiene `@ : / ? # % &`, debe ir codificada en la URL
+   > (`urllib.parse.quote`); de lo contrario SQLAlchemy interpreta mal la cadena y
+   > responde `password authentication failed`. No usar comillas alrededor del valor.
 6. Levantar solo el backend (sin PostgreSQL local) con el compose de producción; publica en `127.0.0.1:8000` y conserva `/app/uploads` en un volumen:
    ```bash
    docker compose -f docker-compose.prod.yml up -d --build
