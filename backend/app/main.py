@@ -18,8 +18,11 @@ async def lifespan(app: FastAPI):
     # Arranque: avisar si se usan secretos por defecto de desarrollo
     if settings.is_dev_jwt_secret:
         logger.warning(
-            "⚠️  JWT_SECRET usa el valor por defecto de desarrollo. "
-            "En producción genera uno con: openssl rand -hex 32"
+            "⚠️  JWT_SECRET usa el valor por defecto de desarrollo o tiene menos de "
+            "32 caracteres (longitud detectada: %d). En producción genera uno con: "
+            "openssl rand -hex 32 y recrea el contenedor con "
+            "`docker compose -f docker-compose.prod.yml up -d --force-recreate`.",
+            len(settings.JWT_SECRET),
         )
     if settings.is_dev_database_password:
         logger.warning(

@@ -125,8 +125,8 @@ Endpoint: `POST /api/v1/mapas/interpolar`
 
 ## 5. Guía de Despliegue en AWS EC2 con HTTPS (Responsable: Nafate)
 1. Lanzar instancia **AWS EC2** (Ubuntu Server 24.04 LTS, mínimo `t3.small` por NumPy/SciPy/Rasterio).
-2. En el *Security Group*, abrir puertos `22` (SSH), `80` (HTTP para redirección y Certbot) y `443` (HTTPS público). *No exponer `8000` públicamente en producción.*
-3. Configurar el dominio `atmosmap.ddns.net` en No-IP apuntando a la **IP elástica pública** de EC2 (no a la IP de Tailscale).
+2. En el *Security Group*, abrir puertos `80` (HTTP para redirección y Certbot) y `443` (HTTPS público) desde Internet, y `22` (SSH) **solo desde la IP del administrador**. *No exponer `8000` públicamente en producción.*
+3. Configurar el dominio `atmosmap.ddns.net` en No-IP apuntando a la **IP elástica pública** de EC2 (`100.30.69.210`); verificar con `Resolve-DnsName atmosmap.ddns.net` o `nslookup atmosmap.ddns.net`.
 4. Instalar Docker + Docker Compose, Nginx y Certbot:
    ```bash
    sudo apt update && sudo apt install -y docker.io docker-compose-v2 nginx certbot python3-certbot-nginx
@@ -135,18 +135,33 @@ Endpoint: `POST /api/v1/mapas/interpolar`
    ```env
    DATABASE_URL=postgresql+asyncpg://<user>:<pass>@<rds-endpoint>:5432/atmosmap?ssl=require
    JWT_SECRET=<openssl rand -hex 32>
-   CORS_ORIGINS=https://atmos-map-ryuheirgs-projects.vercel.app,http://localhost:5173
+   CORS_ORIGINS=https://atmos-map-eight.vercel.app,http://localhost:5173
    CORS_ORIGIN_REGEX=^https://atmos-map-[a-z0-9-]+\.vercel\.app$
    UPLOAD_DIR=/app/uploads
    ```
+   > Si la contraseña de RDS contiene `@ : / ? # % &`, debe ir codificada en la URL
+   > (`urllib.parse.quote`); de lo contrario SQLAlchemy interpreta mal la cadena y
+   > responde `password authentication failed`. No usar comillas alrededor del valor.
 6. Levantar solo el backend (sin PostgreSQL local) con el compose de producción; publica en `127.0.0.1:8000` y conserva `/app/uploads` en un volumen:
    ```bash
    docker compose -f docker-compose.prod.yml up -d --build
    ```
+   > **Importante:** `env_file` se aplica solo al **crear** el contenedor. Después de
+   > editar `.env` hay que recrearlo con `--force-recreate`; `restart` o `up -d` sin
+   > recrear mantienen las variables viejas y el aviso de `JWT_SECRET` seguirá
+   > apareciendo aunque el archivo ya esté correcto:
+   > ```bash
+   > docker compose -f docker-compose.prod.yml up -d --force-recreate
+   > docker compose -f docker-compose.prod.yml exec backend \
+   >   python -c "from app.core.config import settings; print(len(settings.JWT_SECRET), settings.is_dev_jwt_secret)"
+   > ```
+   > El comando debe imprimir `64 False`. Si imprime `True`, revisar `.env`:
 7. Copiar `backend/nginx/atmosmap.conf` en `/etc/nginx/sites-available/atmosmap`, ajustar `server_name` y habilitar el sitio. El backend nunca debe publicarse directamente en `8000`.
+   > Si el `cp` responde `No such file or directory`, Nginx no está instalado:
+   > `sudo apt update && sudo apt install -y nginx certbot python3-certbot-nginx`.
 8. Emitir certificado TLS gratuito con Let's Encrypt:
    ```bash
    sudo certbot --nginx -d atmosmap.ddns.net
    ```
 9. Validar en vivo `https://atmosmap.ddns.net/docs` y `https://atmosmap.ddns.net/api/v1/health`.
-10. Verificar que el dominio sea alcanzable desde Internet (IP pública o dominio con DNS). Una IP de Tailscale (`100.x.x.x`) o privada solo sirve para SSH, no para que Vercel consuma la API. En No-IP, `atmosmap.ddns.net` debe apuntar a la **IP elástica pública** de EC2 (verificar con `curl https://checkip.amazonaws.com`), no a la IP de Tailscale.
+10. Verificar conectividad pública: desde tu equipo, `curl -I http://atmosmap.ddns.net` debe responder (aunque sea `502` mientras el backend no esté listo). Si da *Could not connect*, revisar que Nginx esté activo (`sudo systemctl status nginx`) y que el Security Group permita `80` y `443` desde `0.0.0.0/0`. El puerto `22` debe quedar restringido a la IP del administrador.
