@@ -157,6 +157,8 @@ Endpoint: `POST /api/v1/mapas/interpolar`
    > ```
    > El comando debe imprimir `64 False`. Si imprime `True`, revisar `.env`:
 7. Copiar `backend/nginx/atmosmap.conf` en `/etc/nginx/sites-available/atmosmap`, ajustar `server_name` y habilitar el sitio. El backend nunca debe publicarse directamente en `8000`.
+   > Si el `cp` responde `No such file or directory`, Nginx no está instalado:
+   > `sudo apt update && sudo apt install -y nginx certbot python3-certbot-nginx`.
 8. Emitir certificado TLS gratuito con Let's Encrypt:
    ```bash
    sudo certbot --nginx -d atmosmap.ddns.net
