@@ -28,7 +28,6 @@ Todas las carpetas del proyecto usan **minúsculas** para garantizar compatibili
 ├── ENTREGABLES_VIDEOS.md     # Registro histórico de los videos ya creados (cerrado)
 ├── docker-compose.yml        # Entorno local (PostGIS 16 + FastAPI)
 ├── docker-compose.prod.yml   # Producción EC2 + RDS (solo backend, puerto 127.0.0.1)
-├── vercel.json               # Build del frontend en Vercel (monorepo)
 ├── .nvmrc                    # Node 22 para Vercel y desarrollo local
 ├── .env.example              # Plantilla de variables de entorno
 ├── .gitignore
@@ -56,7 +55,7 @@ Todas las carpetas del proyecto usan **minúsculas** para garantizar compatibili
 └── frontend/                 # Responsable principal: Sebas
     ├── FRONTEND.md           # Especificación JavaScript + Leaflet + Three.js + Vercel
     ├── index.html            # Shell: panel de controles, mapa 2D, visor 3D y modal de gestión
-    ├── amplify.yml           # Build alternativo para AWS Amplify (Vercel usa vercel.json)
+    ├── amplify.yml           # Build alternativo para AWS Amplify (Vercel usa Root Directory = frontend)
     ├── .nvmrc                # Node 22 (Vite 8 lo requiere)
     ├── .env.example          # VITE_API_URL de ejemplo
     ├── package.json

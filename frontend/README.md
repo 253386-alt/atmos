@@ -121,8 +121,8 @@ automáticamente (CO → `ppm`).
 
 ## Despliegue (Vercel)
 
-1. En Vercel, importa el repositorio y define **Root Directory** = `frontend`
-   (o deja la raíz del repo: el `vercel.json` incluido compila `frontend/`).
+1. En Vercel, importa el repositorio y define **Root Directory** = `frontend`.
+   Ese ajuste es obligatorio: la carpeta `frontend/` es un proyecto Vite autónomo.
 2. Framework: **Vite** · Build: `npm run build` · Output: `dist` · Node.js: **22.x**.
    Producción actual: `https://atmos-map-eight.vercel.app`.
    Desactiva **Deployment Protection → Vercel Authentication** en Production; si sigue

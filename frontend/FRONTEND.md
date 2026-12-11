@@ -250,16 +250,20 @@ Configuración del proyecto en Vercel:
 
 | Ajuste | Valor |
 | :--- | :--- |
-| Root Directory | `frontend` (o dejar la raíz del repo y usar el `vercel.json` incluido) |
+| Root Directory | **`frontend`** (obligatorio) |
 | Framework Preset | Vite |
-| Build Command | `npm run build` (o `npm test && npm run build`) |
-| Output Directory | `dist` |
+| Build Command | vacío → por defecto `npm run build` |
+| Install Command | vacío → por defecto `npm install` |
+| Output Directory | vacío → por defecto `dist` |
 | Node.js Version | **22.x** (Vite 8 requiere `>=20.19` o `>=22.12`) |
 | Deployment Protection | **Desactivar Vercel Authentication en Production** (si no, el sitio redirige a login) |
 
-El `vercel.json` de la raíz del monorepo ejecuta `npm ci`, `npm test` y `npm run build`
-dentro de `frontend/`, y publica `frontend/dist`. `amplify.yml` se conserva solo como
-alternativa histórica para AWS Amplify.
+> **No** dejes comandos personalizados con `npm --prefix frontend ...`: si el *Root*
+> *Directory* ya es `frontend`, esos comandos apuntarían a `frontend/frontend` y el build
+> falla con `The npm ci command can only install with an existing package-lock.json`.
+> El repositorio no incluye `vercel.json`: la carpeta `frontend/` es un proyecto Vite
+> autónomo y Vercel lo detecta solo. `amplify.yml` se conserva únicamente como
+> alternativa histórica para AWS Amplify.
 
 ### 6.2 CORS del backend
 
