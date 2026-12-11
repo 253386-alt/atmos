@@ -146,6 +146,16 @@ Endpoint: `POST /api/v1/mapas/interpolar`
    ```bash
    docker compose -f docker-compose.prod.yml up -d --build
    ```
+   > **Importante:** `env_file` se aplica solo al **crear** el contenedor. Después de
+   > editar `.env` hay que recrearlo con `--force-recreate`; `restart` o `up -d` sin
+   > recrear mantienen las variables viejas y el aviso de `JWT_SECRET` seguirá
+   > apareciendo aunque el archivo ya esté correcto:
+   > ```bash
+   > docker compose -f docker-compose.prod.yml up -d --force-recreate
+   > docker compose -f docker-compose.prod.yml exec backend \
+   >   python -c "from app.core.config import settings; print(len(settings.JWT_SECRET), settings.is_dev_jwt_secret)"
+   > ```
+   > El comando debe imprimir `64 False`. Si imprime `True`, revisar `.env`:
 7. Copiar `backend/nginx/atmosmap.conf` en `/etc/nginx/sites-available/atmosmap`, ajustar `server_name` y habilitar el sitio. El backend nunca debe publicarse directamente en `8000`.
 8. Emitir certificado TLS gratuito con Let's Encrypt:
    ```bash
