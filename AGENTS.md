@@ -8,35 +8,40 @@ Desarrollar una plataforma web geoespacial (**AtmosMap**) que permita registrar,
 ---
 
 ## 2. División de Responsabilidades del Equipo
-Cada módulo pertenece a un integrante específico para evitar conflictos de código y alinear el despliegue en AWS y las demostraciones en video:
+Cada módulo pertenece a un integrante específico para evitar conflictos de código y alinear el despliegue en AWS y Vercel:
 
-| Integrante | Módulos Asignados | Requerimientos Funcionales | Archivos de Especificación | Servicio AWS |
+| Integrante | Módulos Asignados | Requerimientos Funcionales | Archivos de Especificación | Servicio de Despliegue |
 | :--- | :--- | :--- | :--- | :--- |
 | **Ryoko** | Base de Datos, Seguridad e Ingesta | `RF-03`, `RF-04`, `RF-05`, `RF-10` | [database/DB.md](database/DB.md) y [backend/BACKEND.md](backend/BACKEND.md) (Módulo A) | **AWS RDS** (PostgreSQL 16 + PostGIS) |
 | **Nafate** | Backend Geoespacial, Interpolación y Analítica | `RF-01`, `RF-02` (procesamiento DEM), `RF-06` (cálculo), `RF-07`, `RF-08` | [backend/BACKEND.md](backend/BACKEND.md) (Módulo B) | **AWS EC2** (FastAPI + Docker + Nginx + Let's Encrypt) |
-| **Sebas** | Frontend Web, Renderizado 3D y Reportes | `RF-01.4/01.5` (UI), `RF-02` (3D), `RF-06` (visual/export), `RF-07.4/07.7`, `RF-09` | [frontend/FRONTEND.md](frontend/FRONTEND.md) | **AWS Amplify** (JavaScript + Vite) |
+| **Sebas** | Frontend Web, Renderizado 3D y Reportes | `RF-01.4/01.5` (UI), `RF-02` (3D), `RF-06` (visual/export), `RF-07.4/07.7`, `RF-09` | [frontend/FRONTEND.md](frontend/FRONTEND.md) | **Vercel** (JavaScript + Vite) |
 
 ---
 
 ## 3. Estructura del Repositorio (Monorepo)
-Todas las carpetas del proyecto usan **minúsculas** para garantizar compatibilidad con Linux, Docker, Ubuntu (EC2) y AWS Amplify:
+Todas las carpetas del proyecto usan **minúsculas** para garantizar compatibilidad con Linux, Docker, Ubuntu (EC2), Vercel y AWS Amplify:
 
 ```text
 /
 ├── AGENTS.md                 # Reglas globales, arquitectura y coordinación
 ├── CONTRATOS_API.md          # Contratos JSON exactos Frontend <-> Backend
-├── ENTREGABLES_VIDEOS.md     # Guiones y checklist para videos de Marketing, Diseño y AWS
+├── ENTREGABLES_VIDEOS.md     # Registro histórico de los videos ya creados (cerrado)
 ├── docker-compose.yml        # Entorno local (PostGIS 16 + FastAPI)
+├── docker-compose.prod.yml   # Producción EC2 + RDS (solo backend, puerto 127.0.0.1)
+├── vercel.json               # Build del frontend en Vercel (monorepo)
+├── .nvmrc                    # Node 22 para Vercel y desarrollo local
 ├── .env.example              # Plantilla de variables de entorno
 ├── .gitignore
 ├── database/                 # Responsable principal: Ryoko
 │   ├── DB.md                 # Esquema PostgreSQL/PostGIS y guía AWS RDS
 │   ├── init.sql              # Extensiones, tablas, índices, restricciones y triggers
 │   ├── seed.sql              # Roles, admin inicial y umbrales para los 6 contaminantes
+│   ├── seed_demo.sql         # Datos de demostración opcionales (solo volumen local nuevo)
 │   └── sample_data/          # CSV/Excel y puntos de prueba para demos y tests
 ├── backend/                  # Responsables: Ryoko (Módulo A) y Nafate (Módulo B)
 │   ├── BACKEND.md            # Especificación FastAPI + Nginx/SSL en EC2
 │   ├── Dockerfile
+│   ├── .dockerignore         # Excluye .env, tests y datos pesados de la imagen
 │   ├── requirements.txt
 │   ├── nginx/                # Plantilla de proxy inverso HTTPS (Nginx + Certbot)
 │   ├── app/
@@ -45,14 +50,17 @@ Todas las carpetas del proyecto usan **minúsculas** para garantizar compatibili
 │   │   ├── models/           # Modelos SQLAlchemy + GeoAlchemy2 (1:1 con init.sql)
 │   │   ├── schemas/          # Esquemas Pydantic v2 (1:1 con CONTRATOS_API.md)
 │   │   ├── api/v1/           # router.py + endpoints separados por dueño
-│   │   │   └── endpoints/    # auth, usuarios, estaciones, mediciones, umbrales, geografia, dem, interpolacion, analitica, reportes
+│   │   │   └── endpoints/    # auth, usuarios, estaciones, mediciones, umbrales, geografia, dem, interpolacion, analitica
 │   │   └── services/         # Lógica de negocio (ingesta, conversión unidades, DEM heightmap, IDW, Kriging, analítica)
 │   └── tests/                # Pruebas unitarias y de precisión matemática
 └── frontend/                 # Responsable principal: Sebas
-    ├── FRONTEND.md           # Especificación JavaScript + Leaflet + Three.js + Amplify
+    ├── FRONTEND.md           # Especificación JavaScript + Leaflet + Three.js + Vercel
     ├── index.html            # Shell: panel de controles, mapa 2D, visor 3D y modal de gestión
-    ├── amplify.yml           # Build de AWS Amplify (npm ci, test, build)
+    ├── amplify.yml           # Build alternativo para AWS Amplify (Vercel usa vercel.json)
+    ├── .nvmrc                # Node 22 (Vite 8 lo requiere)
+    ├── .env.example          # VITE_API_URL de ejemplo
     ├── package.json
+    ├── vite.config.js        # Configuración de Vite (base relativa y salida dist/)
     ├── mock-api/             # API simulada para desarrollo sin Docker ni PostgreSQL
     ├── public/ejemplos/      # DEM de ejemplo en ESRI ASCII
     ├── src/
@@ -90,8 +98,8 @@ Todas las carpetas del proyecto usan **minúsculas** para garantizar compatibili
    * El backend procesa archivos DEM (`.tif` / `.asc`) con `rasterio` y genera una imagen PNG compacta codificada en **Mapzen Terrarium RGB** (`GET /api/v1/dem/{id}/heightmap.png`) más una textura hipsométrica opcional (`texture.png`), acompañada de `bounds: [west, south, east, north]`.
    * El frontend renderiza el relieve con **Three.js** (`frontend/src/viewer3d.js`): descarga el heightmap, decodifica las elevaciones con `elevation_decoder`, construye una malla y aplica la superficie interpolada como textura. Se evita transferir mallas JSON masivas por red.
 6. **Seguridad de Producción y Mixed Content (HTTPS Obligatorio):**
-   * AWS Amplify sirve el frontend bajo `https://`. Queda estrictamente prohibido apuntar `VITE_API_URL` en producción a una URL `http://` sin TLS.
-   * El backend en AWS EC2 debe exponerse detrás de **Nginx + Let's Encrypt (Certbot)** por puerto `443` (`https://`).
+   * Vercel sirve el frontend bajo `https://`. Queda estrictamente prohibido apuntar `VITE_API_URL` en producción a una URL `http://` sin TLS.
+   * El backend en AWS EC2 debe exponerse detrás de **Nginx + Let's Encrypt (Certbot)** por puerto `443` (`https://`), con un dominio público alcanzable desde Vercel (una IP privada o de Tailscale no es accesible desde Internet).
 7. **Consistencia de Unidades:**
    * Material particulado ($\text{PM}_{2.5}$, $\text{PM}_{10}$): siempre $\mu\text{g/m}^3$ (`ug/m3`).
    * Gases ($\text{NO}_2$, $\text{SO}_2$, $\text{CO}$, $\text{O}_3$): `ug/m3` o `ppm` (especificado explícitamente en `unidad`). Los servicios de ingesta, umbralización e interpolación deben normalizar unidades a la unidad canónica configurada en `umbrales_configuracion` antes de comparar o interpolar.
@@ -118,3 +126,11 @@ Todas las carpetas del proyecto usan **minúsculas** para garantizar compatibili
 * Antes de modificar o crear archivos, lee primero `AGENTS.md`, [CONTRATOS_API.md](CONTRATOS_API.md) y el `.md` de tu módulo (`database/DB.md`, `backend/BACKEND.md` o `frontend/FRONTEND.md`).
 * Nunca modifiques nombres de tablas o columnas en `database/init.sql` sin actualizar simultáneamente `database/DB.md`, `backend/app/models/` y `backend/app/schemas/`.
 * Todo código generado en backend debe incluir manejo explícito de errores HTTP (`400`, `401`, `403`, `404`, `409`, `422`) con mensajes claros en español bajo el formato `{"detail": "Mensaje descriptivo en español"}`.
+
+---
+
+## 7. Estado de los Videos de Entrega (Cerrado)
+* Los videos de **Marketing**, **Diseño/Código/Implementación** y **Despliegue en AWS** ya fueron creados.
+* El tema de los videos está **cerrado**: no se grabarán, reeditarán ni modificarán, y no forma parte del trabajo pendiente del equipo ni de los agentes de IA.
+* [ENTREGABLES_VIDEOS.md](ENTREGABLES_VIDEOS.md) se conserva únicamente como **registro histórico** de los videos creados.
+* Cualquier cambio futuro en el código o en la documentación no implica rehacer los videos.

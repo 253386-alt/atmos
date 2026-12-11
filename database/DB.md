@@ -129,7 +129,7 @@ docker compose up -d backend   # backend listo en http://localhost:8000
 
 ---
 
-## 4. Guía de Despliegue en AWS RDS (Para Ryoko — Video de Despliegue)
+## 4. Guía de Despliegue en AWS RDS (Responsable: Ryoko)
 1. En la consola de **AWS RDS**, crear una base de datos **PostgreSQL 16** (plantilla *Capa gratuita* `db.t3.micro` o `db.t4g.micro`).
 2. Configurar nombre de base de datos inicial: `atmosmap`.
 3. En **Conectividad / VPC Security Group**:

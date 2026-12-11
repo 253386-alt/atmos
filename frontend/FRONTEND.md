@@ -2,7 +2,7 @@
 
 **Responsable:** Sebas  
 **Requerimientos cubiertos:** `RF-01.4/01.5`, `RF-02`, `RF-03.7`, `RF-04.9` (edición), `RF-05.7` (visualización), `RF-06` (visualización/exportación), `RF-07.4/07.7`, `RF-09`  
-**Servicio de Despliegue:** AWS Amplify conectado al repositorio GitHub  
+**Servicio de Despliegue:** Vercel conectado al repositorio GitHub  
 **Contratos JSON:** Ver [../CONTRATOS_API.md](../CONTRATOS_API.md).
 
 ---
@@ -13,7 +13,7 @@ La interfaz **no usa React ni Deck.gl**. Es una aplicación de **JavaScript vani
 
 | Área | Tecnología | Uso |
 | :--- | :--- | :--- |
-| Build y servidor | **Vite 5** | `npm run dev`, build a `/dist`, variables `VITE_*` |
+| Build y servidor | **Vite 8.4.1** | `npm run dev`, build a `/dist`, variables `VITE_*` |
 | Lenguaje | **JavaScript ES2022** (módulos, sin TypeScript) | `src/*.js` |
 | Mapa 2D | **Leaflet 1.9** | Estaciones, puntos, zonas GeoJSON, interpolación en canvas y editor de polígonos |
 | Terreno 3D | **Three.js 0.160** + `OrbitControls` | Malla del DEM, textura hipsométrica y estaciones elevadas |
@@ -23,7 +23,8 @@ La interfaz **no usa React ni Deck.gl**. Es una aplicación de **JavaScript vani
 | Pruebas | **node:test** | `tests/core.test.mjs` |
 | Estilos | **CSS propio** con variables | `src/style.css`, diseño responsive |
 
-> El **Video 3C** (compilación y despliegue) queda fuera de esta entrega por acuerdo.
+> Los videos de entrega ya fueron creados; el tema está cerrado y este
+> documento no cubre su grabación. Ver [../ENTREGABLES_VIDEOS.md](../ENTREGABLES_VIDEOS.md).
 
 ---
 
@@ -32,7 +33,8 @@ La interfaz **no usa React ni Deck.gl**. Es una aplicación de **JavaScript vani
 ```text
 frontend/
 ├── index.html                 # Shell de la app: panel, mapa 2D, visor 3D y modal de gestión
-├── amplify.yml                # Build de AWS Amplify (npm ci, test, build)
+├── amplify.yml                # Build alternativo para AWS Amplify (Vercel usa vercel.json)
+├── .nvmrc                     # Node 22 (requerido por Vite 8)
 ├── .env.example               # VITE_API_URL de ejemplo
 ├── mock-api/
 │   └── server.mjs             # API simulada sin dependencias (auth, CRUD, analítica y DEM)
@@ -212,10 +214,11 @@ la app limpia la sesión y vuelve a la vista de demostración.
 | `GET` | `/analitica/correlacion-meteo` | Pares contaminante–meteorología |
 | `GET` / `POST` / `PATCH` / `DELETE` | `/usuarios` | Gestión de usuarios (admin) |
 
-Todas las peticiones (excepto login y logout) envían
-`Authorization: Bearer <access_token>`. El adaptador en `src/api.js` normaliza nombres de
-campos (`latitud`/`lon`, `elevacion_msnm`, `fecha_hora`, etc.) y acepta tanto la superficie
-de interpolación punto a punto del backend como una malla `{rows, cols, bbox, values}`.
+Todas las peticiones (salvo `POST /auth/login`) envían
+`Authorization: Bearer <access_token>`; `POST /auth/logout` también requiere token. El
+adaptador en `src/api.js` normaliza nombres de campos (`latitud`/`lon`, `elevacion_msnm`,
+`fecha_hora`, etc.) y acepta tanto la superficie de interpolación punto a punto del backend
+como una malla `{rows, cols, bbox, values}`.
 
 ### 5.2 Unidades aceptadas por el backend
 
@@ -233,35 +236,56 @@ ejemplo o un archivo local.
 
 ---
 
-## 6. CORS y Despliegue en AWS Amplify
+## 6. CORS y Despliegue en Vercel
 
 ### 6.1 Variables de entorno
 
-En **AWS Amplify → App settings → Environment variables**:
+En **Vercel → Project Settings → Environment Variables** (Production y Preview):
 
 | Variable | Valor |
 | :--- | :--- |
-| `VITE_API_URL` | `https://api-tu-dominio.com` (siempre HTTPS) |
+| `VITE_API_URL` | `https://atmosmap.ddns.net/api/v1` (siempre HTTPS) |
 
-`amplify.yml` ejecuta `npm ci`, `npm test` y `npm run build`, y publica `dist/`.
+Configuración del proyecto en Vercel:
+
+| Ajuste | Valor |
+| :--- | :--- |
+| Root Directory | `frontend` (o dejar la raíz del repo y usar el `vercel.json` incluido) |
+| Framework Preset | Vite |
+| Build Command | `npm run build` (o `npm test && npm run build`) |
+| Output Directory | `dist` |
+| Node.js Version | **22.x** (Vite 8 requiere `>=20.19` o `>=22.12`) |
+| Deployment Protection | **Desactivar Vercel Authentication en Production** (si no, el sitio redirige a login) |
+
+El `vercel.json` de la raíz del monorepo ejecuta `npm ci`, `npm test` y `npm run build`
+dentro de `frontend/`, y publica `frontend/dist`. `amplify.yml` se conserva solo como
+alternativa histórica para AWS Amplify.
 
 ### 6.2 CORS del backend
 
-El backend lee `CORS_ORIGINS` (lista separada por comas). Por defecto solo permite
-`http://localhost:5173` y `http://127.0.0.1:5173`. Para Amplify hay que añadir el dominio
+El backend lee `CORS_ORIGINS` (lista separada por comas) y, opcionalmente,
+`CORS_ORIGIN_REGEX` para orígenes dinámicos. Por defecto solo permite
+`http://localhost:5173` y `http://127.0.0.1:5173`. Para Vercel hay que añadir el dominio
 del frontend, por ejemplo:
 
 ```env
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://main.d1a2b3c4d5e6f7.amplifyapp.com
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://atmos-map-ryuheirgs-projects.vercel.app
+```
+
+Si se usan *preview deployments* (URLs con hash o rama), se puede permitir el patrón sin
+listar cada URL:
+
+```env
+CORS_ORIGIN_REGEX=^https://atmos-map-[a-z0-9-]+\.vercel\.app$
 ```
 
 Buenas prácticas:
-- Incluir el dominio exacto de Amplify (sin `/` final) y los dominios de rama que se usen.
-- No usar `*` en producción junto con credenciales.
+- Incluir el dominio exacto de producción de Vercel (sin `/` final) y el dominio propio si existe.
+- No usar `*` en producción junto con credenciales; para previews usar regex acotada al proyecto.
 - Permitir los métodos `GET, POST, PUT, PATCH, DELETE, OPTIONS` y la cabecera
   `Authorization` (el cliente envía JWT).
-- Reiniciar el backend tras cambiar `CORS_ORIGINS`.
-- Si se usa un dominio propio, agregarlo también a `CORS_ORIGINS`.
+- Reiniciar el backend tras cambiar `CORS_ORIGINS` o `CORS_ORIGIN_REGEX`.
+- La API debe ser HTTPS con certificado válido; Vercel bloquea llamadas `http://` (mixed content).
 
 ### 6.3 Alternativa S3 + CloudFront
 

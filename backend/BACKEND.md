@@ -31,7 +31,7 @@ backend/
 ├── app/
 │   ├── main.py                   # Inicialización FastAPI, CORS y montaje de router v1
 │   ├── core/
-│   │   ├── config.py             # Settings (.env: DATABASE_URL, JWT_SECRET, CORS_ORIGINS, UPLOAD_DIR)
+│   │   ├── config.py             # Settings (.env: DATABASE_URL, JWT_SECRET, CORS_ORIGINS, CORS_ORIGIN_REGEX, UPLOAD_DIR)
 │   │   ├── database.py           # Motor AsyncSession SQLAlchemy
 │   │   └── security.py           # [Ryoko] JWT + bcrypt + require_roles(...)
 │   ├── models/                   # Modelos ORM 1:1 con database/init.sql
@@ -47,17 +47,23 @@ backend/
 │   │       ├── geografia.py      # [Nafate] CRUD zonas_estudio y puntos_geograficos (+ importar)
 │   │       ├── dem.py            # [Nafate] Subida DEM, listado, heightmap.png y texture.png
 │   │       ├── interpolacion.py  # [Nafate] Motor IDW y Kriging
-│   │       ├── analitica.py      # [Nafate] Zonas críticas, comparación temporal y correlación meteo
-│   │       └── reportes.py       # [Opcional] Bitácora de reportes_generados
+│   │       └── analitica.py      # [Nafate] Zonas críticas, comparación temporal y correlación meteo
 │   └── services/
 │       ├── ingesta_service.py    # [Ryoko] Parseo Pandas, validación rangos y conversión unidades
 │       ├── dem_service.py        # [Nafate] Reproyección rasterio + codificación PNG Terrarium RGB
 │       ├── interpolacion_service.py # [Nafate] NumPy float64, SciPy cKDTree (IDW) y PyKrige (OK)
 │       └── analitica_service.py  # [Nafate] Agregaciones SQL y detección de hotspots
 └── tests/
+    ├── conftest.py
+    ├── test_cors_config.py
     ├── test_ingesta_y_unidades.py
-    └── test_interpolacion_matematica.py
+    ├── test_modulo_a_api.py
+    └── test_modulo_b_api.py
 ```
+
+> La generación de reportes PDF/PNG se ejecuta en el frontend (`frontend/src/report.js`);
+> el backend **no** expone endpoints de reportes. La tabla `reportes_generados` queda
+> disponible en la base de datos como auditoría opcional, sin API asociada por ahora.
 
 ---
 
@@ -67,6 +73,7 @@ backend/
 * `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`, `PATCH /api/v1/auth/cambiar-password`.
 * `GET /api/v1/usuarios`, `POST /api/v1/usuarios`, `PATCH /api/v1/usuarios/{id}`, `DELETE /api/v1/usuarios/{id}` (restringidos a `administrador`).
 * Implementar `require_roles(*allowed_roles)` validando JWT y verificando que `usuario.activo == True`.
+* Diagnóstico: `GET /api/v1/health` (verifica conexión y versión de PostGIS) y `GET /health` (health check básico sin base de datos).
 
 ### 3.2 Estaciones (`estaciones.py`)
 * `GET /api/v1/estaciones`, `GET /api/v1/estaciones/{id}`, `POST /api/v1/estaciones`, `PUT /api/v1/estaciones/{id}`, `PATCH /api/v1/estaciones/{id}/estado`, `GET /api/v1/estaciones/{id}/historial`.
@@ -116,18 +123,30 @@ Endpoint: `POST /api/v1/mapas/interpolar`
 
 ---
 
-## 5. Guía de Despliegue en AWS EC2 con HTTPS (Para Nafate — Video de Despliegue)
+## 5. Guía de Despliegue en AWS EC2 con HTTPS (Responsable: Nafate)
 1. Lanzar instancia **AWS EC2** (Ubuntu Server 24.04 LTS, mínimo `t3.small` por NumPy/SciPy/Rasterio).
 2. En el *Security Group*, abrir puertos `22` (SSH), `80` (HTTP para redirección y Certbot) y `443` (HTTPS público). *No exponer `8000` públicamente en producción.*
-3. Configurar un dominio o subdominio gratuito apuntando a la IP elástica de EC2 (ej. `atmosmap-api.duckdns.org`).
+3. Configurar el dominio `atmosmap.ddns.net` en No-IP apuntando a la **IP elástica pública** de EC2 (no a la IP de Tailscale).
 4. Instalar Docker + Docker Compose, Nginx y Certbot:
    ```bash
    sudo apt update && sudo apt install -y docker.io docker-compose-v2 nginx certbot python3-certbot-nginx
    ```
-5. Clonar el repositorio, crear `.env` con la `DATABASE_URL` de Ryoko (RDS) y `CORS_ORIGINS=https://<app-id>.amplifyapp.com,http://localhost:5173`.
-6. Levantar el backend en `127.0.0.1:8000` con volumen persistente para `/app/uploads` y copiar `backend/nginx/atmosmap.conf` en `/etc/nginx/sites-available/atmosmap`.
-7. Emitir certificado TLS gratuito con Let's Encrypt:
-   ```bash
-   sudo certbot --nginx -d atmosmap-api.duckdns.org
+5. Clonar el repositorio, crear `.env` en la raíz con la `DATABASE_URL` de RDS y el dominio de Vercel:
+   ```env
+   DATABASE_URL=postgresql+asyncpg://<user>:<pass>@<rds-endpoint>:5432/atmosmap?ssl=require
+   JWT_SECRET=<openssl rand -hex 32>
+   CORS_ORIGINS=https://atmos-map-ryuheirgs-projects.vercel.app,http://localhost:5173
+   CORS_ORIGIN_REGEX=^https://atmos-map-[a-z0-9-]+\.vercel\.app$
+   UPLOAD_DIR=/app/uploads
    ```
-8. Validar en vivo `https://atmosmap-api.duckdns.org/docs` y `https://atmosmap-api.duckdns.org/api/v1/health`.
+6. Levantar solo el backend (sin PostgreSQL local) con el compose de producción; publica en `127.0.0.1:8000` y conserva `/app/uploads` en un volumen:
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+7. Copiar `backend/nginx/atmosmap.conf` en `/etc/nginx/sites-available/atmosmap`, ajustar `server_name` y habilitar el sitio. El backend nunca debe publicarse directamente en `8000`.
+8. Emitir certificado TLS gratuito con Let's Encrypt:
+   ```bash
+   sudo certbot --nginx -d atmosmap.ddns.net
+   ```
+9. Validar en vivo `https://atmosmap.ddns.net/docs` y `https://atmosmap.ddns.net/api/v1/health`.
+10. Verificar que el dominio sea alcanzable desde Internet (IP pública o dominio con DNS). Una IP de Tailscale (`100.x.x.x`) o privada solo sirve para SSH, no para que Vercel consuma la API. En No-IP, `atmosmap.ddns.net` debe apuntar a la **IP elástica pública** de EC2 (verificar con `curl https://checkip.amazonaws.com`), no a la IP de Tailscale.
