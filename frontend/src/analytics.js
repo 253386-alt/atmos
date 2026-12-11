@@ -1,5 +1,5 @@
 // Gráficas ligeras para la analítica (RF-05.7 y RF-08) sin dependencias externas.
-// Se dibujan sobre <canvas> con colores del tema de AireMon.
+// Se dibujan sobre <canvas> con colores del tema de AtmosMap.
 
 const TINTA = '#14302d';
 const MUTED = '#6b837f';

@@ -48,7 +48,7 @@ function lienzoConTitulo(cv, titulo, subtitulo) {
   ctx.fillRect(0, 0, out.width, altoCabecera);
   ctx.fillStyle = '#ffffff';
   ctx.font = `700 ${Math.round(cv.width * 0.028)}px system-ui, sans-serif`;
-  ctx.fillText(titulo || 'AireMon', margen, Math.round(altoCabecera * 0.55));
+  ctx.fillText(titulo || 'AtmosMap', margen, Math.round(altoCabecera * 0.55));
   if (subtitulo) {
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
     ctx.font = `${Math.round(cv.width * 0.014)}px system-ui, sans-serif`;
@@ -60,7 +60,7 @@ function lienzoConTitulo(cv, titulo, subtitulo) {
 
 export async function exportarMapaPNG(elemento, nombre = 'mapa', titulo = '') {
   const cv = await mapaComoCanvas(elemento);
-  const final = titulo ? lienzoConTitulo(cv, titulo, 'AireMon · Monitoreo de contaminación del aire') : cv;
+  const final = titulo ? lienzoConTitulo(cv, titulo, 'AtmosMap · Monitoreo de contaminación del aire') : cv;
   descargar(final.toDataURL('image/png'), `${nombre}-${sello()}.png`);
 }
 
@@ -81,7 +81,7 @@ export async function exportar3DPNG(dataUrl, titulo = 'Modelo 3D del terreno') {
   cv.width = img.width;
   cv.height = img.height;
   cv.getContext('2d').drawImage(img, 0, 0);
-  const final = lienzoConTitulo(cv, titulo, 'AireMon · Terreno 3D y capas de contaminación');
+  const final = lienzoConTitulo(cv, titulo, 'AtmosMap · Terreno 3D y capas de contaminación');
   descargar(final.toDataURL('image/png'), `terreno3d-${sello()}.png`);
 }
 
@@ -115,7 +115,7 @@ function pie(pdf, ancho = 210) {
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(8);
     pdf.setTextColor(120, 130, 135);
-    pdf.text('AireMon · Sistema de Monitoreo de Contaminación del Aire', 10, 290);
+    pdf.text('AtmosMap · Sistema de Monitoreo de Contaminación del Aire', 10, 290);
     pdf.text(`Página ${i} de ${total}`, ancho - 10, 290, { align: 'right' });
   }
 }

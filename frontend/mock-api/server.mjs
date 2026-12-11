@@ -474,7 +474,7 @@ const server = http.createServer(async (req, res) => {
     if (!puede(rol, 'dem')) return sinPermiso(res);
     const crudo = (await leerCuerpo(req)).toString('latin1');
     const mNombre = crudo.match(/name="nombre"\r?\n\r?\n([^\r\n]+)/);
-    const nombre = (mNombre && mNombre[1].trim()) || 'DEM subido desde AireMon';
+    const nombre = (mNombre && mNombre[1].trim()) || 'DEM subido desde AtmosMap';
     const dem = { ...DEMS[0], id: nuevoId('dem'), nombre, creado_en: ahora() };
     DEMS.push(dem);
     return json(res, 201, dem);
