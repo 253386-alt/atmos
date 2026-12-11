@@ -1,6 +1,6 @@
 # CONTRATOS_API.md — Contratos de Integración Backend ↔ Frontend
 
-Este documento define las rutas, permisos RBAC y formatos JSON exactos entre **FastAPI (`backend/`)** y **React (`frontend/`)**.  
+Este documento define las rutas, permisos RBAC y formatos JSON exactos entre **FastAPI (`backend/`)** y el **frontend JavaScript vanilla + Vite (`frontend/`)**.
 Prefijo base: `/api/v1` · Fechas: ISO 8601 UTC (`YYYY-MM-DDTHH:mm:ssZ`) · SRID: `EPSG:4326`.
 
 ---
@@ -56,7 +56,7 @@ Códigos obligatorios: `400` (archivo/parámetro inválido), `401` (no autentica
 - **`PATCH /api/v1/auth/cambiar-password`** -> Request: `{"password_actual": "...", "password_nuevo": "..."}`.
 - **`GET /api/v1/usuarios`** (`administrador`) -> Lista de objetos `usuario` + `creado_en`.
 - **`POST /api/v1/usuarios`** (`administrador`) -> Request: `{"nombre_completo", "email", "password", "rol"}`.
-- **`PATCH /api/v1/usuarios/{id}`** (`administrador`) -> Request parcial: `{"nombre_completo?", "rol?", "activo?", "password?"}`.
+- **`PATCH /api/v1/usuarios/{id}`** (`administrador`) -> Request parcial: `{"nombre_completo?", "email?", "rol?", "activo?", "password?"}`.
 - **`DELETE /api/v1/usuarios/{id}`** (`administrador`) -> Desactiva (`activo: false`).
 
 ### 3.2 Estaciones (`RF-03` — Ryoko)
@@ -76,7 +76,8 @@ Códigos obligatorios: `400` (archivo/parámetro inválido), `401` (no autentica
         "elevacion_msnm": 2240.50,
         "zona_id": "uuid-o-null",
         "activa": true,
-        "creado_en": "2026-11-27T12:00:00Z"
+        "creado_en": "2026-11-27T12:00:00Z",
+        "actualizado_en": "2026-11-27T12:00:00Z"
       }
     ]
     ```
@@ -165,8 +166,8 @@ Códigos obligatorios: `400` (archivo/parámetro inválido), `401` (no autentica
   ]
   ```
 - **`POST /api/v1/dem/subir`** (`multipart/form-data`: `file` `.tif/.asc`, `nombre`, `zona_id?`)
-- **`GET /api/v1/dem/{id}/heightmap.png`** -> Imagen PNG RGB (Terrarium, acceso directo para Deck.gl `TerrainLayer`).
-- **`GET /api/v1/dem/{id}/texture.png`** -> Imagen PNG hipsométrica del relieve (opcional para `TerrainLayer.texture`).
+- **`GET /api/v1/dem/{id}/heightmap.png`** -> Imagen PNG RGB (Terrarium) consumida por el visor 3D en Three.js (`frontend/src/viewer3d.js`).
+- **`GET /api/v1/dem/{id}/texture.png`** -> Imagen PNG hipsométrica del relieve (opcional; `texture_url` puede ser `null` si no se generó).
 - **`DELETE /api/v1/dem/{id}`**
 
 ### 3.5 Interpolación Espacial y Analítica (`RF-06`, `RF-07`, `RF-08` — Nafate)

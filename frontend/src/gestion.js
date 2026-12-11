@@ -177,7 +177,7 @@ export function initGestion(ctx) {
       } else if (btn.dataset.accion === 'estado') {
         if (!confirm(`¿${est.activa ? 'Desactivar' : 'Activar'} la estación ${est.codigo}?`)) return;
         try {
-          await cambiarEstadoEstacion(est.id, !est.activa, est.activa ? 'Desactivada desde AireMon' : 'Activada desde AireMon');
+          await cambiarEstadoEstacion(est.id, !est.activa, est.activa ? 'Desactivada desde AtmosMap' : 'Activada desde AtmosMap');
           await cargarEstaciones();
           if (typeof ctx.recargarEstaciones === 'function') await ctx.recargarEstaciones();
           setEstado(`Estación ${est.codigo} ${est.activa ? 'desactivada' : 'activada'}.`, 'ok');

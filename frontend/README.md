@@ -1,4 +1,4 @@
-# AireMon — Frontend (parte de Sebas)
+# AtmosMap — Frontend (parte de Sebas)
 
 Mapa interactivo 2D, terreno 3D desde DEM y reportes PDF del **Sistema de Monitoreo de
 Contaminación del Aire (AtmosMap)**. Es una app **JavaScript vanilla + Vite** (Leaflet +
@@ -26,7 +26,8 @@ en modo demostración con datos de San Cristóbal de las Casas.
 | RF-09.1/09.2 Reportes PDF | `src/report.js` | Contaminante, zonas críticas y estación (+meteo) |
 | RF-10.2/10.3 Usuarios y roles | `src/gestion.js` | CRUD usuarios y edición de umbrales (admin) |
 
-> El **Video 3C** (compilación y despliegue) se deja fuera de esta entrega por acuerdo.
+> Los videos de entrega ya fueron creados; el tema está cerrado y este
+> documento no cubre su grabación. Ver [../ENTREGABLES_VIDEOS.md](../ENTREGABLES_VIDEOS.md).
 
 ## Ejecutar
 
@@ -118,19 +119,25 @@ sesión y vuelve a la vista de demostración.
 Nota: el backend solo acepta `unidad` `ug/m3` o `ppm` en mediciones; la UI la asigna
 automáticamente (CO → `ppm`).
 
-## Despliegue (AWS Amplify)
+## Despliegue (Vercel)
 
-1. Conecta la rama en AWS Amplify. `amplify.yml` ya ejecuta `npm ci`, `npm test` y
-   `npm run build` y publica `dist/`.
-2. Define la variable de entorno:
-   - `VITE_API_URL=https://tu-api.ejemplo.com` (siempre HTTPS en producción).
-3. Configura CORS en el backend (`.env` / `CORS_ORIGINS`) incluyendo el dominio de Amplify,
+1. En Vercel, importa el repositorio y define **Root Directory** = `frontend`
+   (o deja la raíz del repo: el `vercel.json` incluido compila `frontend/`).
+2. Framework: **Vite** · Build: `npm run build` · Output: `dist` · Node.js: **22.x**.
+   Desactiva **Deployment Protection → Vercel Authentication** en Production; si sigue
+   activo, `https://atmos-map-ryuheirgs-projects.vercel.app` redirige a login.
+3. Define la variable de entorno:
+   - `VITE_API_URL=https://atmosmap.ddns.net/api/v1` (siempre HTTPS en producción).
+4. Configura CORS en el backend (`.env` / `CORS_ORIGINS`) incluyendo el dominio de Vercel,
    por ejemplo:
    ```env
-   CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://main.dXXXX.amplifyapp.com
+   CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://atmos-map-ryuheirgs-projects.vercel.app
    ```
+   Para previews, usa `CORS_ORIGIN_REGEX=^https://atmos-map-[a-z0-9-]+\.vercel\.app$`.
    Deben permitirse `GET,POST,PUT,PATCH,DELETE,OPTIONS` y la cabecera `Authorization`.
-4. Redeploy del frontend tras cambiar `VITE_API_URL`; reinicia backend tras cambiar CORS.
+5. Redeploy del frontend tras cambiar `VITE_API_URL`; reinicia backend tras cambiar CORS.
+
+`amplify.yml` se conserva solo como alternativa para AWS Amplify.
 
 Alternativa S3 + CloudFront:
 
